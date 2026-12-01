@@ -1,0 +1,3 @@
+# Step 02 needs no secrets. This file only shows the pattern.
+# Copy to .dev.vars (which is git-ignored) and put real local values there.
+# EXAMPLE_SECRET=replace-me
