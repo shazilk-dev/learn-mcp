@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-04",
+  "main": "src/index.ts",
+  // Set to the day this step was created. No nodejs_compat flag is needed:
+  // Node.js compatibility is on by default for dates from 2026-08-04.
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // Where the notes live. After running `npx wrangler kv namespace create NOTES`
+  // (step 3 of the README), the id below is the one it printed. Local
+  // dev and tests ignore the id and use a local copy of KV.
+  // Public address of this Worker. It becomes the OAuth "issuer" and is baked
+  // into tokens. Local dev overrides it in .dev.vars. (Not a secret.)
+  "vars": { "BETTER_AUTH_URL": "https://learn-mcp-step-04.akn-shazil.workers.dev" },
+  // Auth data (users, sessions, companies, OAuth clients). Create it with
+  // `npx wrangler d1 create learn-mcp-auth`, then paste the printed id below.
+  "d1_databases": [
+    { "binding": "AUTH_DB", "database_name": "learn-mcp-auth", "database_id": "0b7cf80c-f63f-4e2e-9d39-295c2255b18e", "migrations_dir": "migrations" }
+  ],
+  "kv_namespaces": [{ "binding": "NOTES", "id": "299db9646dfd4e2cada46d19614e3867" }]
+}

@@ -1,0 +1,5 @@
+# Step 04 local secrets (placeholders only). Copy to .dev.vars (git-ignored).
+# A long random string, 32+ characters. Make one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=replace-me-with-a-long-random-string
+# Where the Worker is reachable. Local dev uses http://localhost:8787
+BETTER_AUTH_URL=http://localhost:8787
