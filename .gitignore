@@ -17,3 +17,5 @@ coverage/
 
 # OS and editor clutter
 .DS_Store
+step-01-hello-world/worker-configuration.d.ts
+step-02-tool-design/worker-configuration.d.ts
