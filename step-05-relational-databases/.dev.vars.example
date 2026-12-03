@@ -1,0 +1,13 @@
+# Step 05 local secrets (placeholders only). Copy to .dev.vars (git-ignored).
+# A long random string, 32+ characters. Make one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=replace-me-with-a-long-random-string
+# Where the Worker is reachable. Local dev uses http://localhost:8787
+BETTER_AUTH_URL=http://localhost:8787
+# Neon connection string of your TRY branch (step-05-try), for `npm run dev`,
+# `npm run db:migrate` and `npm run test:sql`. Neon console: branch step-05-try,
+# Connect, copy the connection string.
+DATABASE_URL=postgresql://USER:PASSWORD@HOST/neondb?sslmode=require
+
+# For your REAL step-05 branch, make a second git-ignored file, .env.production,
+# with one line: DATABASE_URL=<the step-05 branch's connection string>.
+# Only `npm run db:migrate:prod` and `npm run db:seed:mine:prod` read it.

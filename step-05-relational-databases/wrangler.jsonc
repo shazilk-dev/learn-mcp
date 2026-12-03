@@ -1,0 +1,22 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-05",
+  "main": "src/index.ts",
+  // Set to the day this step was created. No nodejs_compat flag is needed:
+  // Node.js compatibility is on by default for dates from 2026-08-04.
+  "compatibility_date": "2026-12-02",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  // Public address of this Worker. It becomes the OAuth "issuer" and is baked
+  // into tokens. Local dev overrides it in .dev.vars. (Not a secret.)
+  "vars": { "BETTER_AUTH_URL": "https://learn-mcp-step-05.akn-shazil.workers.dev" },
+  // Auth data ONLY (users, sessions, companies, OAuth clients). Step 05 has
+  // its OWN D1 database, separate from step 04's: Better Auth encrypts its
+  // signing keys with BETTER_AUTH_SECRET, so a database can't be shared by two
+  // Workers with different secrets. Create it with
+  // `npx wrangler d1 create learn-mcp-auth-05`, then paste the printed id below.
+  // Business data lives in Neon (DATABASE_URL, a secret), not here.
+  "d1_databases": [
+    { "binding": "AUTH_DB", "database_name": "learn-mcp-auth-05", "database_id": "a717eb86-b57b-4f48-894c-0ead1c6878a8", "migrations_dir": "migrations" }
+  ]
+}

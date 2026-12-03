@@ -1,0 +1,41 @@
+{
+  "name": "learn-mcp-step-05",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Step 05: the Stockroom sales server, backed by Neon Postgres (3NF schema, read-only tools).",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "test:sql": "node --env-file-if-exists=.dev.vars ./node_modules/vitest/vitest.mjs run --config vitest.sql.config.ts",
+    "typecheck": "wrangler types && tsc",
+    "db:migrate": "node --env-file=.dev.vars scripts/migrate.ts",
+    "db:migrate:prod": "node --env-file=.env.production scripts/migrate.ts",
+    "db:seed:mine": "node --env-file=.dev.vars scripts/seed-mine.ts",
+    "db:seed:mine:prod": "node --env-file=.env.production scripts/seed-mine.ts"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "1.7.29",
+    "@better-auth/core": "1.7.29",
+    "@better-auth/mcp": "1.7.29",
+    "@better-auth/oauth-provider": "1.7.29",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@neondatabase/serverless": "1.2.2",
+    "agents": "0.34.1",
+    "better-auth": "1.7.29",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.1",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "pg": "8.23.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.169.1"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
