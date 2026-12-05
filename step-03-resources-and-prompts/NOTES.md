@@ -78,3 +78,11 @@ The notice (`notifications/resources/list_changed`) only goes to clients that ke
 - `resources/list` shows only the first 50 notes.
 - ChatGPT does not show resources or prompts today, and the list-changed notice reaches almost nobody on a stateless server.
 - No reference solution exists, so this is tested by my own tests and my own client checks.
+
+## Reflection
+
+**What was hard.** Resources and prompts are not shown the same way in every client. Claude shows both, ChatGPT shows neither. The Inspector also showed no resources at first, and my first tests got HTTP 400.
+
+**How I got past it.** The empty list was only because I had deleted my notes. The 400 errors stopped when I added the `mcp-name` header. I wrote down what ChatGPT supports today and checked that the tools still work there.
+
+**What I'll learn next on my own.** How skills replace prompts for reusable procedures, and how to filter resources safely for each user.
