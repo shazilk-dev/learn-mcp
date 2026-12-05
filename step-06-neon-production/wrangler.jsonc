@@ -1,0 +1,42 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-06",
+  "main": "src/index.ts",
+  // Set to the day this step was created. No nodejs_compat flag is needed:
+  // Node.js compatibility (which the `pg` driver uses) is on by default for
+  // dates from 2026-08-04.
+  "compatibility_date": "2026-12-03",
+  "workers_dev": true,
+  // No extra per-version preview addresses: they would be more public URLs
+  // pointing at the same production bindings (Hyperdrive and D1).
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Public address of this Worker. It becomes the OAuth "issuer" and is baked
+  // into tokens. Local dev overrides it in .dev.vars. (Not a secret.)
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-06.akn-shazil.workers.dev",
+  },
+  // Auth data ONLY (users, sessions, companies, OAuth clients). Step 06 has
+  // its OWN D1 database, separate from step 05's: Better Auth encrypts its
+  // signing keys with BETTER_AUTH_SECRET, so a database can't be shared by two
+  // Workers with different secrets. Create it with
+  // `npx wrangler d1 create learn-mcp-auth-06`, then paste the printed id below.
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-auth-06",
+      "database_id": "2bb5a209-9002-4f60-9cfc-5f8a8c77c2ea",
+      "migrations_dir": "migrations",
+    },
+  ],
+  // Business data lives in Neon, reached through Hyperdrive (pooled, warm
+  // connections next to the database). The Hyperdrive config holds the
+  // connection string of the step-06 branch for the app_connector role, and
+  // was created with --caching-disabled (see NOTES.md for the command).
+  // Locally, `wrangler dev` skips Hyperdrive and connects straight to the
+  // database in CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
+  // (set in your git-ignored .env file, see .dev.vars.example).
+  "hyperdrive": [
+    { "binding": "HYPERDRIVE", "id": "c68394cb063a4a0bb97ad202f3de47a1" },
+  ],
+}

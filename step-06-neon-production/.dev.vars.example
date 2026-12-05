@@ -1,0 +1,30 @@
+# Step 06 local settings (placeholders only). Copy this file to .dev.vars and
+# fill it in. .dev.vars is git-ignored: never commit it.
+
+# A long random string, 32+ characters. Make one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=replace-me-with-a-long-random-string
+# Where the Worker is reachable. Local dev uses http://localhost:8787
+BETTER_AUTH_URL=http://localhost:8787
+# The OWNER connection string (neondb_owner) of your step-06-dev branch.
+# Used by `npm run db:migrate`, `npm run db:seed:mine` and `npm run test:sql`,
+# never by the Worker. Neon console: branch step-06-dev, Connect, copy it.
+DATABASE_URL=postgresql://neondb_owner:PASSWORD@HOST/neondb?sslmode=require
+
+# ---------------------------------------------------------------------------
+# TWO more git-ignored files (both are already in the repo's .gitignore):
+#
+# 1. .env  (read by `wrangler dev` itself, NOT by the Worker; .dev.vars does
+#    not work for this one). The APP_CONNECTOR string of step-06-dev, so local
+#    runs log in as the same least-privilege role as production. Locally there
+#    is no Hyperdrive pooling: wrangler connects straight to Neon.
+#    Use the DIRECT host (no "-pooler" in it):
+#
+#    CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://app_connector:PASSWORD@HOST/neondb?sslmode=require
+#
+# 2. .env.production  (read only by `npm run db:migrate:prod` and
+#    `npm run db:seed:mine:prod`). The OWNER string of your step-06 branch:
+#
+#    DATABASE_URL=postgresql://neondb_owner:PASSWORD@HOST/neondb?sslmode=require
+#
+# The production Worker has no database secret: its connection string (the
+# step-06 branch, app_connector role) lives inside the Hyperdrive config.
