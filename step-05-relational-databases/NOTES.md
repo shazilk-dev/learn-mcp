@@ -117,3 +117,11 @@ _These are my own answers from the learning quizzes in my project thread. Claude
 - `npm test`: 27 passed (Worker tests: tools, descriptions, annotations, input limits, every query runs with the caller's own company as `$1`, company ids smuggled into arguments are ignored, errors do not leak connection details).
 - `npm run test:sql` (real Neon, `step-05-try` branch, each test rolled back): 21 passed (row counts after each normal form, no sales lost, company in every key, constraints, cross-company foreign key refused, the `unit_price` copy, ten questions, flat-vs-3NF anomalies, tenant isolation).
 - `npm run db:migrate:prod` and `npm run db:seed:mine:prod` were run against the `step-05` branch; the live Worker answers from it in Claude and ChatGPT (`claude.png`, `chatgpt.png`).
+
+## Reflection
+
+**What was hard.** Turning a messy spreadsheet into clean tables without losing a sale, and some setup problems: ChatGPT showed no tools, `npm install` failed with a certificate error, and a remote D1 command refused to authenticate right after the database was made.
+
+**How I got past it.** I split the work into numbered migrations for 1NF, 2NF and 3NF and tested the row counts after each one. `wrangler tail` showed ChatGPT calling `/` because I had left out `/mcp`. The certificate error went away with `NODE_OPTIONS=--use-system-ca`, and D1 worked after waiting and logging in again.
+
+**What I'll learn next on my own.** How to read query plans and choose indexes, and how to change a live schema safely.
