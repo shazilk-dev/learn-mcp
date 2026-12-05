@@ -2,7 +2,7 @@
 
 **Live MCP URL:** https://learn-mcp-step-04.akn-shazil.workers.dev/mcp
 
-**Project defence video:** _add the link here after you record it (SUBMITTING.md section 10)_
+**Project defence video:** I will add the link here before 13 December 2026.
 
 ## What I built
 
@@ -55,3 +55,11 @@ The company id comes **only** from the verified token, never from a tool argumen
 ## Tests
 
 41 tests in the Workers runtime (`npm test`): the 28 from step 3 (now sending a token), plus sign-in and consent in the browser path, forged tokens, cross-user access through tools and resources, admin versus member, removal on the next call, CIMD advertised, the SSRF guard, and CORS limits.
+
+## Reflection
+
+**What was hard.** Sign-in. Better Auth had changed from what older tutorials show, tests passed but the first deploy crashed with `ZodLazy is not a constructor`, and tests hung when requests shared one auth instance.
+
+**How I got past it.** I used `mcp()` from `@better-auth/mcp` with the CIMD plugin, added `src/zod-first.ts` after reproducing the crash locally with a dry run and `wrangler dev`, and created the auth instance once per request.
+
+**What I'll learn next on my own.** A company picker, email verification, rate limits on client registration, and how single sign-on differs from Enterprise-Managed Authorization.
