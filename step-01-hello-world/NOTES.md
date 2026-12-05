@@ -45,3 +45,11 @@ Inspector: `npx @modelcontextprotocol/inspector`, choose Streamable HTTP, URL `/
 
 ## Pinned versions
 agents 0.34.1, @modelcontextprotocol/server 2.4.0, zod 4.6.7, wrangler 4.169.1, typescript 7.0.2, vitest 5.1.2, @cloudflare/vitest-plugin 1.10.1, @types/node 26.6.11. `compatibility_date` is 2026-12-01, with no `nodejs_compat`.
+
+## Reflection
+
+**What was hard.** Getting a new tool chain to work. The old test package (`@cloudflare/vitest-pool-workers`) was deprecated, the new 2026-07-28 protocol refuses an older request with error -32022, and my first test timed out on Windows.
+
+**How I got past it.** I moved to `@cloudflare/vitest-plugin`, learned that the MCP Inspector still speaks the older protocol and is served by a stateless fallback, and gave the first test 30 seconds.
+
+**What I'll learn next on my own.** How the protocol versions differ, and why a server that builds a new `McpServer` for every request is safer than sharing one.
