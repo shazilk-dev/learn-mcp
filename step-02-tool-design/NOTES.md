@@ -43,3 +43,11 @@ npm test
 npm run typecheck
 npm run deploy
 ```
+
+## Reflection
+
+**What was hard.** Designing tools for a model, not for a programmer. The model only sees the name, description and schema, so a vague tool like `do_note` makes it guess.
+
+**How I got past it.** I compared the bad tool with four small tools, gave each one limits, annotations and an error that says what to do next, covered them with tests, and checked in Claude and ChatGPT that deleting a note that does not exist gets an honest answer.
+
+**What I'll learn next on my own.** How to measure whether a model picks the right tool, with a set of test prompts, and how Workers KV behaves when a value is not yet up to date.
