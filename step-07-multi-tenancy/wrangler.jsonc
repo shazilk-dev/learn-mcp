@@ -1,0 +1,54 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-07",
+  "main": "src/index.ts",
+  // Set to the day this step was created. No nodejs_compat flag is needed:
+  // Node.js compatibility (which the `pg` driver uses) is on by default for
+  // dates from 2026-08-04.
+  "compatibility_date": "2026-12-05",
+  "workers_dev": true,
+  // No extra per-version preview addresses: they would be more public URLs
+  // pointing at the same production bindings (Hyperdrive and D1).
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Public address of this Worker. It becomes the OAuth "issuer" and is baked
+  // into tokens. Local dev overrides it in .dev.vars. (Not a secret.)
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-07.akn-shazil.workers.dev",
+  },
+  // Auth data ONLY (users, sessions, companies, OAuth clients). Step 07 has
+  // its OWN D1 database, separate from step 06's: Better Auth encrypts its
+  // signing keys with BETTER_AUTH_SECRET, so a database can't be shared by two
+  // Workers with different secrets. Create it with
+  // `npx wrangler d1 create learn-mcp-auth-07`, then paste the printed id below.
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-auth-07",
+      "database_id": "aceb9be9-d5f0-4788-ad49-455dd5d13327",
+      "migrations_dir": "migrations",
+    },
+  ],
+  // Business data lives in Neon, reached through Hyperdrive (pooled, warm
+  // connections next to the database). The Hyperdrive config holds the
+  // connection string of the step-07 branch for the app_connector role, and
+  // was created with --caching-disabled (see NOTES.md for the command).
+  // Locally, `wrangler dev` skips Hyperdrive and connects straight to the
+  // database in CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
+  // (set in your git-ignored .env file, see .dev.vars.example).
+  "hyperdrive": [
+    // The shared database (every company not on the enterprise tier).
+    { "binding": "HYPERDRIVE", "id": "85db71f448914a50bd7011fd21b064a8" },
+    // The enterprise company's own database, in its own Neon project. Its
+    // connection string is again the app_connector role, caching disabled.
+    // Locally: CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE.
+    // For another dedicated company: add a binding here, one line in src/index.ts
+    // and DATABASE_URL_<NAME> for the scripts.
+    { "binding": "HYPERDRIVE_ENTERPRISE", "id": "78bf5584d8eb473e883f0c5463f320a4" },
+  ],
+  // Cache only: each company's settings (org:<orgId>:settings) and, for an
+  // enterprise company, which database it uses (org:<orgId>:route). Create it
+  // with `npx wrangler kv namespace create learn-mcp-step-07-settings` and paste
+  // the printed id.
+  "kv_namespaces": [{ "binding": "SETTINGS_KV", "id": "4eab7e4426b941c99ba9a723fa8a1ef5" }],
+}

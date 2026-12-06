@@ -1,0 +1,45 @@
+{
+  "name": "learn-mcp-step-07",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Step 07: the Stockroom sales server, multi-tenant by design (one tenant context, shared and dedicated Neon databases, per-company settings, cross-tenant tests).",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run && npm run test:sql",
+    "test:worker": "vitest run",
+    "test:sql": "node --env-file-if-exists=.dev.vars ./node_modules/vitest/vitest.mjs run --config vitest.sql.config.ts",
+    "typecheck": "wrangler types && tsc",
+    "db:migrate": "node --env-file=.dev.vars scripts/migrate.ts",
+    "db:migrate:prod": "node --env-file=.env.production scripts/migrate.ts",
+    "db:migrate:all": "node --env-file=.dev.vars scripts/migrate-all.ts",
+    "db:migrate:all:prod": "node --env-file=.env.production scripts/migrate-all.ts",
+    "tenants:set": "node --env-file=.dev.vars scripts/set-tenant.ts",
+    "tenants:set:prod": "node --env-file=.env.production scripts/set-tenant.ts",
+    "db:seed:mine": "node --env-file=.dev.vars scripts/seed-mine.ts",
+    "db:seed:mine:prod": "node --env-file=.env.production scripts/seed-mine.ts"
+  },
+  "dependencies": {
+    "@better-auth/cimd": "1.7.29",
+    "@better-auth/core": "1.7.29",
+    "@better-auth/mcp": "1.7.29",
+    "@better-auth/oauth-provider": "1.7.29",
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.34.1",
+    "better-auth": "1.7.29",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "1.10.3",
+    "@types/node": "26.6.11",
+    "@types/pg": "8.23.1",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2",
+    "wrangler": "4.171.0"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}

@@ -1,0 +1,35 @@
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
+import { defineConfig } from "vitest/config";
+
+// Runs the tests inside the real Workers runtime (workerd), using wrangler.jsonc.
+// The tests get their own throwaway local D1 database, built from the same
+// migration files we deploy, and fixed test values for the auth settings.
+// The Worker tests never open a real database connection (they plug in the
+// recording fake from test/fake-db.ts), but Wrangler still wants SOME local
+// address for the Hyperdrive binding before it starts. Port 1 is never used.
+process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE ??= "postgres://unused:unused@127.0.0.1:1/unused";
+process.env.CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE ??= "postgres://unused:unused@127.0.0.1:1/unused";
+
+export default defineConfig(async () => {
+  const migrations = await readD1Migrations("./migrations");
+  return {
+    plugins: [
+      cloudflareTest({
+        wrangler: { configPath: "./wrangler.jsonc" },
+        miniflare: {
+          bindings: {
+            TEST_MIGRATIONS: migrations,
+            BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-123456",
+            BETTER_AUTH_URL: "https://example.com",
+          },
+        },
+      }),
+    ],
+    // The very first request has to load and compile the server code, which can
+    // take more than vitest's default 5 seconds on a cold machine. Sign-up also
+    // hashes a password. Later requests are fast.
+    // Only the Worker tests here; test/sql/ and tests/tenancy/sql/ run in Node
+    // against a real Postgres (vitest.sql.config.ts).
+    test: { include: ["test/*.test.ts", "tests/tenancy/*.test.ts"], testTimeout: 30_000, setupFiles: ["./test/apply-migrations.ts"] },
+  };
+});
