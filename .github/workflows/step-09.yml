@@ -58,7 +58,7 @@ jobs:
           npm run typecheck
           npm run test:worker
       - name: Migrate both databases
-        run: npm run db:migrate:all
+        run: node scripts/migrate-all.ts  # CI has no .dev.vars; the job env sets the database strings
       - name: "SQL tests (real Postgres: row-level security, vectors, cross-tenant)"
         run: npm run test:sql
       - name: "Retrieval eval with the offline embedder (a floor: it must not get worse)"
