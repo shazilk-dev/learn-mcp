@@ -59,9 +59,9 @@ jobs:
           npm run test:worker
       - name: Migrate both databases
         run: npm run db:migrate:all
-      - name: SQL tests (real Postgres: row-level security, vectors, cross-tenant)
+      - name: "SQL tests (real Postgres: row-level security, vectors, cross-tenant)"
         run: npm run test:sql
-      - name: Retrieval eval with the offline embedder (a floor: it must not get worse)
+      - name: "Retrieval eval with the offline embedder (a floor: it must not get worse)"
         run: npm run eval:retrieval -- --products --min-found 4 --min-abstain 2
       - name: Retrieval eval with the recorded bge-m3 vectors (the real quality gate)
         if: hashFiles('step-09-generative-ui-mcp-apps/evals/recorded-bge-m3.json') != ''
