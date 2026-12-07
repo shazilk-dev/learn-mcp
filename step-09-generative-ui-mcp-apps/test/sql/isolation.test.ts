@@ -435,6 +435,7 @@ describe("the role check (lesson 19.10, gap 3)", () => {
       const r = await one(
         `SELECT has_table_privilege('app_connector', $1, 'TRUNCATE') AS connector_truncate,
                 has_table_privilege(c.relowner, $1::regclass, 'TRUNCATE') AS owner_truncate,
+                (SELECT rolsuper FROM pg_roles WHERE oid = c.relowner) AS owner_is_superuser,
                 has_table_privilege('app_connector', $1, 'DELETE') AS del,
                 has_table_privilege('app_connector', $1, 'UPDATE') AS upd,
                 has_table_privilege('app_connector', $1, 'INSERT') AS ins
@@ -442,7 +443,10 @@ describe("the role check (lesson 19.10, gap 3)", () => {
         [table],
       );
       expect(r.connector_truncate, table).toBe(false);
-      expect(r.owner_truncate, table).toBe(false);
+      // A superuser can always TRUNCATE, whatever was revoked. Neon's owner is not
+      // a superuser, but the plain Postgres container in CI connects as one, so
+      // the owner check only applies when the owner is an ordinary role.
+      if (!r.owner_is_superuser) expect(r.owner_truncate, table).toBe(false);
       // The two policy tables are replaced as a whole by add_policy_document
       // (new version, delete the old passages, insert the new ones), so the
       // connector may write and delete there, and only there.
