@@ -21,7 +21,7 @@ The Step 08 sales server, now with three screens (React widgets) that show up in
 - **Descriptions tell the model which screen to use.** `list_orders` says it opens an ORDERS TABLE, `get_sales_summary` a SALES CHART, `open_order_form` a FORM, and each says what comes back as text in apps without screens.
 - **A local test host.** `npm run preview:widgets` serves a small host (`widgets/preview/`) at http://localhost:4173. It uses the AppBridge from `ext-apps`, so the widget talks to it the way it talks to a real host. It has scenarios for normal, empty, error, long text, a hostile customer name and dark theme. It uses made-up data and no database.
 - **Versions I pinned** (checked with `npm view` on 2026-12-06): `@modelcontextprotocol/ext-apps` 2.0.4 (the `latest` tag; 2.1.0 exists but is not tagged latest), `@modelcontextprotocol/client` and `core` 2.4.0 (the same as `@modelcontextprotocol/server` 2.4.0 and what `agents` 0.34.1 lists), `react` and `react-dom` 19.3.1, `vite` 8.4.1, `@vitejs/plugin-react` 6.3.1, `vite-plugin-singlefile` 2.3.4.
-- **CI:** `.github/workflows/step-09.yml` at the repo root (the only file I put outside this folder). It is step 08's workflow with the step 09 paths. **It has not run yet**, because I have not pushed. I do not claim it works until I see it green.
+- **CI:** `.github/workflows/step-09.yml` at the repo root (the only file I put outside this folder). It is step 08's workflow with the step 09 paths. It runs the typecheck, the Worker tests, both database migrations, the SQL tests on a throwaway pgvector Postgres and the retrieval evals, with no secrets. The first runs failed for three reasons that were mine to fix (see the problems table). The run for commit `ebd00d6` ("step-09: make CI tests pass on a superuser Postgres") is green, 1 minute 11 seconds.
 
 No database change was needed in this step, so there are no new migrations. The step still has its own Neon branches.
 
@@ -62,9 +62,9 @@ Connection strings, passwords and tokens never go into a chat or a commit.
 | --- | --- |
 | `npm run typecheck` (Worker and widgets) | passed |
 | `npx vitest run` (Worker tests, offline test embedder) | 144 of 144 passed (129 from step 08, 15 new in `test/widgets.test.ts`) |
-| `npm run test:sql` against the two `step-09-dev` Neon branches | 86 of 88 passed in the full run. The other 2, in `cross-tenant.test.ts`, stopped at the 30 second time limit. I ran that whole file again alone and it passed, 18 of 18. I did not get one clean 88 of 88 run in a single go |
+| `npm run test:sql` against the two `step-09-dev` Neon branches | 86 of 88 passed in the full run. The other 2, in `cross-tenant.test.ts`, stopped at the 30 second time limit. I ran that whole file again alone and it passed, 18 of 18. Later, after one test change (see the problems table), the whole suite passed 88 of 88 on Neon, and also 88 of 88 in CI |
 | `wrangler deploy --dry-run` | worked. The upload is about 5.4 MB, 1.1 MB gzipped |
-| CI workflow | **not run yet** (see above) |
+| CI workflow (GitHub Actions, `step-09`) | green on commit `ebd00d6` |
 
 The 15 new tests (`test/widgets.test.ts`) check:
 
@@ -136,6 +136,9 @@ I ran the screens in my own Claude (account `shazil.akn`, company Shazil Traders
 | The deploy prompt was declined in one Claude window | It asked for approval and I had not approved that window | The deploy ran from another Claude window. I checked it myself: `/mcp` answers 401 and step 08 still answers 401 |
 | The companies showed my email address, not names | Sign-up names a personal company after the email | I renamed them in D1 to "Shazil Traders" and "Abdullah Enterprise" before the screenshots |
 | The new Hyperdrive needed its own password | A branch copy inherits the old `app_connector` password | I made a new random password for each project and created each Hyperdrive config from it, without ever seeing the password |
+| CI failed: "Invalid workflow file" on line 62 | Two step names had a colon and a space in unquoted text, and YAML read that as a new key | Put both names in quotes and parsed the file before pushing again |
+| CI failed: `node: .dev.vars: not found` | `db:migrate:all` uses `--env-file=.dev.vars`, and CI has no `.dev.vars` because it is git-ignored | The workflow runs `node scripts/migrate-all.ts` directly. The database strings already come from the job's `env` |
+| CI failed: one SQL test, "nobody may TRUNCATE" | The CI Postgres container connects as `postgres`, a superuser, and a superuser can always TRUNCATE. On Neon my owner is an ordinary role | The test checks that the owner cannot TRUNCATE only when the owner is not a superuser, with a comment saying why. The check on the connector role is unchanged |
 | In one early Claude run the table showed 20 orders when I asked for 10 | The model did not pass `limit` that time | No code change. When I asked again, Claude passed the limit and showed 10 (`claude.png`). The model chooses the limit, so it can differ between runs |
 
 ## In my words
