@@ -1,0 +1,22 @@
+{
+  "note": "12 questions, 6 per company: 5 answerable (expected document and rule line) and 1 off-topic (expect abstain). Written the way a salesperson would ask, not copied from the rules. The policies they are about are in policies/traders/ and policies/enterprise/.",
+  "questions": [
+    { "id": "t1", "company": "traders", "question": "What's the biggest discount I'm allowed to give a customer?", "expect": { "document": "discounts", "line": 1 } },
+    { "id": "t2", "company": "traders", "question": "Can a customer get their money back in cash?", "expect": { "document": "returns", "line": 3 } },
+    { "id": "t3", "company": "traders", "question": "What does a PO have to include?", "expect": { "document": "credit-terms", "line": 4 } },
+    { "id": "t4", "company": "traders", "question": "How long do I have to report broken goods after delivery?", "expect": { "document": "returns", "line": 2 } },
+    { "id": "t5", "company": "traders", "question": "When can a shop start buying on credit?", "expect": { "document": "credit-terms", "line": 2 } },
+    { "id": "t6", "company": "traders", "question": "What time does the warehouse open on Fridays?", "expect": "abstain" },
+    { "id": "e1", "company": "enterprise", "question": "Who has to sign off if I want to give 12 percent off?", "expect": { "document": "discounts", "line": 3 } },
+    { "id": "e2", "company": "enterprise", "question": "How many days do customers get to pay us?", "expect": { "document": "credit-terms", "line": 1 } },
+    { "id": "e3", "company": "enterprise", "question": "Do we charge interest if a customer pays late?", "expect": { "document": "credit-terms", "line": 6 } },
+    { "id": "e4", "company": "enterprise", "question": "How soon after a return does the customer get refunded?", "expect": { "document": "returns", "line": 6 } },
+    { "id": "e5", "company": "enterprise", "question": "What is the credit limit for a normal contract customer?", "expect": { "document": "credit-terms", "line": 2 } },
+    { "id": "e6", "company": "enterprise", "question": "How many days of annual leave do staff get?", "expect": "abstain" }
+  ],
+  "productQuestions": [
+    { "id": "p1", "question": "Do you stock RICE-BAS-5KG?", "expectSku": "RICE-BAS-5KG" },
+    { "id": "p2", "question": "What is the price of OIL-CANO-1L?", "expectSku": "OIL-CANO-1L" },
+    { "id": "p3", "question": "HOME-LND-1KG", "expectSku": "HOME-LND-1KG" }
+  ]
+}

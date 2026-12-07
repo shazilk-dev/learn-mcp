@@ -19,3 +19,9 @@ coverage/
 .DS_Store
 step-01-hello-world/worker-configuration.d.ts
 step-02-tool-design/worker-configuration.d.ts
+step-03-resources-and-prompts/worker-configuration.d.ts
+step-04-auth/worker-configuration.d.ts
+step-05-relational-databases/worker-configuration.d.ts
+step-06-neon-production/worker-configuration.d.ts
+step-07-multi-tenancy/worker-configuration.d.ts
+step-08-semantic-search-pgvector/worker-configuration.d.ts
