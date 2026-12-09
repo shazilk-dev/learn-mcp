@@ -72,6 +72,7 @@ The [client matrix](https://modelcontextprotocol.io/extensions/client-matrix) li
 | --- | --- | --- |
 | One old test failed after adding skills | The skill files appear as a new resource template, `skill://{+path}` | The test now expects it. The address has no company in it |
 | The `step-10` branches already had a tenant record | A Neon branch copies the old step's data, including step 09's enterprise company | I looked with a read-only query, then approved deleting that one row in both `step-10` databases. Step 09's branches were not touched |
+| Found while testing step 11 (after the `step-10-done` tag): ChatGPT refused to load the tool list | Two playbook fields put a `\p{...}` pattern into the tool's schema, which ChatGPT can't read | Changed `.regex()` to `.refine()` in `src/playbook.ts` (the server checks the same thing), added a test, and deployed step 10 again on 9 December 2026. 157 Worker tests passed |
 | The first `wrangler d1 create` failed | Cloudflare's sign-in server could not be reached | Ran it again |
 | ChatGPT answered a question about a company word from general knowledge | The description of `get_company_playbook` did not say to check it for company words or approvers | I made the description say so and deployed it again |
 | Database tests timed out and then showed `ETIMEDOUT` and `ECONNRESET` | My internet connection to Neon was slow and then dropped | I waited until I was online and ran those files again with a longer time limit. No code change |

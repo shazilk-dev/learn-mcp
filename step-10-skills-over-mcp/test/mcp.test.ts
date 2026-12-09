@@ -102,6 +102,15 @@ describe("tools/list", () => {
     expect(create?.annotations?.idempotentHint).toBe(false);
   });
 
+  // ChatGPT rejects the whole tool list when one schema pattern uses \p{...}
+  // (Unicode classes). Claude accepts it, so only this test would notice.
+  it("puts no pattern in any schema that ChatGPT cannot read", async () => {
+    const { result } = await rpc(1, "tools/list");
+    for (const tool of result.tools ?? []) {
+      expect(JSON.stringify(tool), tool.name).not.toMatch(/"pattern":"(?:[^"\\]|\\.)*\\\\[pP]\{/);
+    }
+  });
+
   it("names all ten questions and every comparison topic in the descriptions", async () => {
     const { result } = await rpc(1, "tools/list");
     const by = Object.fromEntries((result.tools ?? []).map((t) => [t.name, t.description ?? ""]));

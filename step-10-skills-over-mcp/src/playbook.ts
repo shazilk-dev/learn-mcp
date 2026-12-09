@@ -18,13 +18,17 @@ export const MAX_TERMS = 10;
 export const MAX_STEPS = 8;
 
 // One line of text: no newlines or other control and invisible characters.
+// This is a .refine(), not a .regex(), on purpose: .regex() copies the pattern
+// into the tool's JSON Schema, and ChatGPT cannot read \p{...} there. It then
+// rejects the WHOLE tool list. The server still checks every value.
+const ONE_LINE = /^[^\p{C}\p{Zl}\p{Zp}]*$/u;
 const line = (max: number) =>
   z
     .string()
     .trim()
     .min(1)
     .max(max)
-    .regex(/^[^\p{C}\p{Zl}\p{Zp}]*$/u, "Use one line of plain text, without line breaks or hidden characters.");
+    .refine((text) => ONE_LINE.test(text), "Use one line of plain text, without line breaks or hidden characters.");
 
 export const productTerm = z.object({
   term: line(40).describe("A word the company uses, for example 'carton'."),
