@@ -1,0 +1,43 @@
+# Step 11 local settings (placeholders only). Copy this file to .dev.vars and
+# fill it in. .dev.vars is git-ignored: never commit it.
+
+# A long random string, 32+ characters. Make one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=replace-me-with-a-long-random-string
+# Where the Worker is reachable. Local dev uses http://localhost:8787
+BETTER_AUTH_URL=http://localhost:8787
+# TWO databases, both dev branches, both the OWNER string (neondb_owner).
+# Used by the db:* and tenants:* scripts and by `npm run test:sql`, never by the
+# Worker.
+# The shared database: your main Neon project, branch step-11-dev.
+DATABASE_URL=postgresql://neondb_owner:PASSWORD@HOST/neondb?sslmode=require
+# The enterprise company's own database: Neon project stockroom-enterprise,
+# branch step-11-dev.
+DATABASE_URL_ENTERPRISE=postgresql://neondb_owner:PASSWORD@HOST/neondb?sslmode=require
+
+# ---------------------------------------------------------------------------
+# TWO more git-ignored files (both are already in the repo's .gitignore):
+#
+# 1. .env  (read by `wrangler dev` itself, NOT by the Worker; .dev.vars does
+#    not work for this one). The APP_CONNECTOR strings of the two dev branches,
+#    so local runs log in as the same least-privilege role as production.
+#    Locally there is no Hyperdrive pooling: wrangler connects straight to Neon.
+#    Use the DIRECT hosts (no "-pooler" in them):
+#
+#    CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://app_connector:PASSWORD@HOST/neondb?sslmode=require
+#    CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgresql://app_connector:PASSWORD@HOST/neondb?sslmode=require
+#
+# 2. .env.production  (read only by the *:prod scripts). The OWNER strings of
+#    the two real step-11 branches:
+#
+#    DATABASE_URL=postgresql://neondb_owner:PASSWORD@HOST/neondb?sslmode=require
+#    DATABASE_URL_ENTERPRISE=postgresql://neondb_owner:PASSWORD@HOST/neondb?sslmode=require
+#
+# The production Worker has no database secret: its connection strings (the
+# step-11 branches, app_connector role) live inside the two Hyperdrive configs.
+
+# ---------------------------------------------------------------------------
+# Step 08 (search by meaning, carried into step 09): `npm run embed` reads a THIRD git-ignored file,
+# .env.embeddings, with a Workers AI token. See env.embeddings.example (it is
+# named without the leading dot so Git keeps it in your fork).
+# `wrangler dev` reaches the AI binding remotely, so run `npx wrangler login`
+# first if you test search locally with real embeddings.
