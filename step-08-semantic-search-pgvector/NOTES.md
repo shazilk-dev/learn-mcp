@@ -57,7 +57,7 @@ Latest run on my PC (2026-12-06):
 | `npm run typecheck` | passed |
 | `npx vitest run` (Worker tests, offline test embedder) | 129 of 129 passed |
 | `npm run test:sql` against the two `step-08-dev` Neon branches | 88 of 88 passed (about 6 minutes), including the vector tests and the cross-tenant tests |
-| CI workflow | **not run yet.** Docker was not running on my PC, so the workflow first runs on GitHub when I push. Until I see it green I do not claim it works |
+| CI workflow | green on GitHub on 10 December 2026. Before that it never ran, because of a YAML mistake in the workflow file (fixed in `step-08: fix CI workflow`) |
 
 ### Retrieval question set (`evals/retrieval.json`)
 
@@ -165,7 +165,7 @@ Honest notes:
 | The first real-model run failed | `.env.embeddings` still had placeholder text | I filled it in myself, then the run worked |
 | Vitest prints "AI bindings ... may incur usage charges" | The Workers AI binding is listed in `wrangler.jsonc` | The tests never call it (they use the offline embedder and `remoteBindings: false`). I left the warning, it is harmless |
 | The index test returned nothing even with the iterative scan on | My test vectors were mostly zeros, which gives a broken HNSW graph, and the small table made Postgres use the primary key instead | Dense seeded vectors, and the test drops the primary key inside its rolled-back transaction so the index is the only way to sort |
-| CI not tested | Docker was not running | I did not start it. The workflow first runs on GitHub; I don't claim it works until it is green |
+| CI failed on every push, found on 9 December | Two step names contained `: `, which is not valid YAML, so the workflow never started. I could not try it on my PC because Docker was not running | Quoted the names, ran the migration without `.dev.vars`, and skipped one TRUNCATE check for the superuser in the CI database. Green on 10 December |
 | A pause in my session | I hit a usage limit part-way through | Waited and continued. No data was affected |
 
 ### While deploying and testing
