@@ -1,0 +1,99 @@
+{
+  // Step 12 gets its own resources (all in the account below), and
+  // never reuses an earlier step's ids.
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "learn-mcp-step-12",
+  "main": "src/index.ts",
+  // Which of my Cloudflare accounts this step lives in (not a secret). Steps 1
+  // to 10 are in the first one, whose free Hyperdrive configs are used up, so
+  // from step 11 I use a second free account (see NOTES.md).
+  "account_id": "178221339bf7aa430a6fce29d52f9c2b",
+  // Set to the day this step was created (UTC). No nodejs_compat flag is needed:
+  // Node.js compatibility (which the `pg` driver uses) is on by default for
+  // dates from 2026-08-04.
+  "compatibility_date": "2026-12-10",
+  "workers_dev": true,
+  // Bundle .md files as text: the skills in src/skills/ are served as they are.
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": false }],
+  // No extra per-version preview addresses: they would be more public URLs
+  // pointing at the same production bindings (Hyperdrive and D1).
+  "preview_urls": false,
+  "observability": { "enabled": true },
+  // Public address of this Worker. It becomes the OAuth "issuer" and is baked
+  // into tokens. Local dev overrides it in .dev.vars. (Not a secret.)
+  "vars": {
+    "BETTER_AUTH_URL": "https://learn-mcp-step-12.akn-shazil-2.workers.dev",
+    // Which embedder search uses: "workers-ai" (bge-m3, real meaning) here;
+    // the tests override it with "test" (offline, free, same answer every time).
+    "EMBEDDINGS": "workers-ai",
+  },
+  // Workers AI, for the bge-m3 embeddings (search by meaning). No API key in
+  // the Worker: the binding is the permission. Usage is billed to the account
+  // (10,000 neurons a day are free).
+  "ai": { "binding": "AI" },
+  // Auth data ONLY (users, sessions, companies, OAuth clients). Step 12 has
+  // its OWN D1 database: Better Auth encrypts its signing keys with
+  // BETTER_AUTH_SECRET, so a database can't be shared by two Workers with
+  // different secrets. Create it with
+  // `npx wrangler d1 create learn-mcp-step-12-auth`, then paste the printed id below.
+  "d1_databases": [
+    {
+      "binding": "AUTH_DB",
+      "database_name": "learn-mcp-step-12-auth",
+      "database_id": "abb8fb8e-ef9d-4e9f-9e0a-a332967fba19",
+      "migrations_dir": "migrations",
+    },
+  ],
+  // Step 11: one UserState object per (company, user): the draft order and the
+  // write rate limit. The class lives in this same Worker (src/user-state.ts).
+  "durable_objects": { "bindings": [{ "name": "USER_STATE", "class_name": "UserState" }] },
+  // Tells Cloudflare to create the class with SQLite storage (the only kind on
+  // the free plan). A tag runs once; never edit it after a deploy, add "v2".
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["UserState"] }],
+  // Step 12: bulk order imports. This Worker is both the producer
+  // (bulk_import_orders) and the consumer (src/import-consumer.ts). The step
+  // number in the names keeps a later step from taking these messages (a queue
+  // has one consumer). Create both with `npx wrangler queues create <name>`.
+  "queues": {
+    "producers": [{ "binding": "ORDER_IMPORTS", "queue": "learn-mcp-step-12-order-imports" }],
+    "consumers": [
+      {
+        "queue": "learn-mcp-step-12-order-imports",
+        // Up to 5 messages (of 50 rows each) per run, or whatever arrived in 5 s.
+        "max_batch_size": 5,
+        "max_batch_timeout": 5,
+        // A failed message is tried 3 more times, then moved to the dead-letter queue.
+        "max_retries": 3,
+        // One consumer at a time: imports share the company's order counter, and
+        // the database is small.
+        "max_concurrency": 1,
+        "dead_letter_queue": "learn-mcp-step-12-order-imports-dlq",
+      },
+      // The dead-letter queue has a consumer too: it marks those rows failed, so
+      // an import always finishes. It has no further queue behind it.
+      { "queue": "learn-mcp-step-12-order-imports-dlq", "max_batch_size": 5, "max_batch_timeout": 5, "max_retries": 10 },
+    ],
+  },
+  // Business data lives in Neon, reached through Hyperdrive (pooled, warm
+  // connections next to the database). The Hyperdrive config holds the
+  // connection string of the step-12 branch for the app_connector role, and
+  // was created with --caching-disabled (see NOTES.md).
+  // Locally, `wrangler dev` skips Hyperdrive and connects straight to the
+  // database in CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE
+  // (set in your git-ignored .env file, see .dev.vars.example).
+  "hyperdrive": [
+    // The shared database (every company not on the enterprise tier).
+    { "binding": "HYPERDRIVE", "id": "977cc7cd85dd4311869bcc98898fd61d" },
+    // The enterprise company's own database, in its own Neon project. Its
+    // connection string is again the app_connector role, caching disabled.
+    // Locally: CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE.
+    // For another dedicated company: add a binding here, one line in src/index.ts
+    // and DATABASE_URL_<NAME> for the scripts.
+    { "binding": "HYPERDRIVE_ENTERPRISE", "id": "10360fabe39f4bf5a7cca4807515c70b" },
+  ],
+  // Cache only: each company's settings (org:<orgId>:settings) and, for an
+  // enterprise company, which database it uses (org:<orgId>:route). Create it
+  // with `npx wrangler kv namespace create learn-mcp-step-12-settings` and paste
+  // the printed id.
+  "kv_namespaces": [{ "binding": "SETTINGS_KV", "id": "f8fad533de244beeb874ce547e103873" }],
+}
