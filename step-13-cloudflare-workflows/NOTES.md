@@ -36,7 +36,8 @@ The step 12 sales server, now with a year-end sales report that runs as a Cloudf
 | --- | --- |
 | `npm run typecheck` | passed |
 | Worker tests | 217 of 217 passed |
-| SQL and cross-tenant tests on a Neon branch | not run on my PC for this step (no free branch for `step-13-dev`). GitHub Actions runs them after I push |
+| SQL and cross-tenant tests (real Postgres) | passed in [GitHub Actions](https://github.com/shazilk-dev/learn-mcp/actions/runs/48591607501) on commit `b0cd41b`. Not run on my PC (no free Neon branch for `step-13-dev`) |
+| Retrieval evals in the same run | passed |
 | A failed step is retried | passed in `test/reports.test.ts` (Q2 fails once, finished quarters are not read again) |
 | Approver demoted between approval and publish | not published (`test/reports.test.ts`) |
 | Another company's report ID | finds nothing, sends no event (`test/reports.test.ts`) |
