@@ -52,7 +52,7 @@ These were real runs in real apps, by hand, not the AI playing the user.
 
 | App | Result |
 | --- | --- |
-| Claude | Started the 2026 report, saw it waiting for approval (192 orders, 3,452,130 PKR), approved it, and it was published (`claude.png`) |
+| Claude | Started the 2026 report, saw it waiting for approval (192 orders, 3,452,130 PKR), approved it, and checked that it was published (`claude.png`, `claude-2.png`) |
 | ChatGPT (custom MCP server) | Started the 2025 report, saw it waiting for approval (17 orders, 240,460 PKR) (`chatgpt.png`), approved it and checked that it was published (`chatgpt-2.png`) |
 
 ## Problems we hit
