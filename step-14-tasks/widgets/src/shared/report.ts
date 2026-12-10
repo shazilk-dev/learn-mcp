@@ -34,5 +34,21 @@ export function statusLabel(s: ReportStatus): string {
   }
 }
 
+// A short hint for the PERSON looking at the screen. The tool result also has
+// next_step, but that is written for the model (it names tools), so the screen
+// never shows it.
+export function userHint(s: ReportStatus): string | null {
+  switch (s.status) {
+    case "running":
+      return "This screen updates by itself.";
+    case "awaiting_confirmation":
+      return "The person who started it can say yes or no in the chat.";
+    case "awaiting_approval":
+      return "An admin can publish it by approving it in the chat.";
+    default:
+      return null;
+  }
+}
+
 // 0 to 100, whole numbers, whatever arrives.
 export const clampProgress = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 0);

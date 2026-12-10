@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { ReportRow } from "../src/reports";
 import { INPUT_KEY, POLL_INTERVAL_MS, TASK_FAILED_CODE, readAnswer, reportStatusView, taskView } from "../src/task-rules";
-import { MAX_POLLS, POLL_MS, clampProgress, isReportStatus, shouldPoll, statusLabel } from "../widgets/src/shared/report";
+import { MAX_POLLS, POLL_MS, clampProgress, isReportStatus, shouldPoll, statusLabel, userHint } from "../widgets/src/shared/report";
 import type { ReportStatus } from "../widgets/src/shared/types";
 import { table } from "./report-table";
 
@@ -103,6 +103,15 @@ describe("Report status screen helpers", () => {
     expect(statusLabel(status({ status: "awaiting_approval" }))).toContain("admin");
     expect(statusLabel(status({ status: "cancelled", stop_reason: "Cancelled by you." }))).toBe("Cancelled by you.");
   });
+  it("shows the person a plain hint, never the model's instructions with tool names", () => {
+    for (const state of ["running", "awaiting_confirmation", "awaiting_approval"] as const) {
+      const hint = userHint(status({ status: state, next_step: "call approve_report" }));
+      expect(hint).toBeTruthy();
+      expect(hint).not.toContain("_report");
+    }
+    expect(userHint(status({ status: "published" }))).toBeNull();
+  });
+
   it("keeps the bar between 0 and 100 whatever arrives", () => {
     expect([clampProgress(-5), clampProgress(42.6), clampProgress(250), clampProgress("50"), clampProgress(Number.NaN)]).toEqual([0, 43, 100, 0, 0]);
   });

@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Notice } from "./shared/Notice";
 import { barShares, compact, money, monthLabel } from "./shared/format";
-import { MAX_POLLS, POLL_MS, clampProgress, isReportStarted, isReportStatus, shouldPoll, statusLabel } from "./shared/report";
+import { MAX_POLLS, POLL_MS, clampProgress, isReportStarted, isReportStatus, shouldPoll, statusLabel, userHint } from "./shared/report";
 import type { ReportStarted, ReportStatus } from "./shared/types";
 import { textOf, useWidget } from "./shared/useWidget";
 import "./shared/theme.css";
@@ -86,7 +86,7 @@ function TaskStatus() {
         )}
       </p>
       {problem && <Notice text={problem} isError />}
-      {shown.next_step && !shown.finished && <p className="sub">{shown.next_step}</p>}
+      {userHint(shown) && <p className="sub">{userHint(shown)}</p>}
       {shown.report && <Report s={shown} />}
     </main>
   );
