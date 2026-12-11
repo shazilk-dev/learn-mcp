@@ -23,6 +23,11 @@ export default defineConfig({
     // The day this step was created (UTC). No nodejs_compat flag is needed:
     // Node.js compatibility (which the `pg` driver uses) is on by default for
     // dates from 2026-08-04.
+    // Step 17: run next to the data (Neon in AWS Singapore, D1 in Asia-Pacific).
+    // Claude calls from the US: without this the Worker ran there, each of the ~20
+    // database queries of one sign-in crossed the Pacific, the token request took
+    // 10 seconds and Claude gave up. Found in this step's traces.
+    placement: { region: "aws:ap-southeast-1" },
     compatibilityDate: "2026-12-11",
     workersDev: true,
     // No extra per-version preview addresses: they would be more public URLs
@@ -45,7 +50,7 @@ export default defineConfig({
       // its OWN D1 database: Better Auth encrypts its signing keys with
       // BETTER_AUTH_SECRET, so two Workers with different secrets can't share
       // one. Created with `npx cf d1 create learn-mcp-step-17-auth`.
-      AUTH_DB: bindings.d1({ name: "learn-mcp-step-17-auth", id: "00000000-0000-0000-0000-000000000000" }),
+      AUTH_DB: bindings.d1({ name: "learn-mcp-step-17-auth", id: "96c0b73d-2e94-441f-b650-d73445e3e236" }),
       // Step 11's UserState Durable Object and step 13's report Workflow are
       // classes of THIS Worker, so they need no binding: the code reaches them
       // as exports.UserState and exports.SalesReportWorkflow (from
@@ -62,12 +67,12 @@ export default defineConfig({
       // Locally, `cf dev` connects straight to the database in
       // CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_<BINDING> (git-ignored .env).
       // The shared database (every company not on the enterprise tier):
-      HYPERDRIVE: bindings.hyperdrive({ id: "00000000000000000000000000000000" }),
+      HYPERDRIVE: bindings.hyperdrive({ id: "8c6aa4b29a1a4edd91eb1d63c891d77a" }),
       // The enterprise company's own database, in its own Neon project:
-      HYPERDRIVE_ENTERPRISE: bindings.hyperdrive({ id: "11111111111111111111111111111111" }),
+      HYPERDRIVE_ENTERPRISE: bindings.hyperdrive({ id: "5dbd9b3c8f474ba69e978b5ddf001692" }),
       // Cache only: each company's settings (org:<orgId>:settings) and, for an
       // enterprise company, which database it uses (org:<orgId>:route).
-      SETTINGS_KV: bindings.kv({ id: "22222222222222222222222222222222" }),
+      SETTINGS_KV: bindings.kv({ id: "c9d7b532390248f8ab29056763139dca" }),
     },
 
     // The classes this Worker exports for Cloudflare to run. SQLite storage is

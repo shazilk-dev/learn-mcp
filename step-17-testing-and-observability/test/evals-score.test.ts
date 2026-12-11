@@ -11,7 +11,7 @@ const march: Case = {
   who: "manager",
   prompt: "How did we do in March?",
   widget: "sales-chart",
-  accept: [{ tool: "get_sales_summary", args: { month: "2026-03" } }, { tool: "answer_business_question", args: { question: "monthly_revenue" } }],
+  accept: [{ tool: "get_sales_summary", args: { month: "2026-03" } }, { tool: "answer_business_question", args: { question: "monthly_revenue" }, widget: null }],
 };
 
 describe("the eval set", () => {
@@ -49,8 +49,13 @@ describe("scoring", () => {
     expect(score(march, null, widgetOf)).toMatchObject({ tool: false, pass: false });
   });
 
-  it("accepts the second good way of answering", () => {
+  it("accepts a second good way that names its own screen", () => {
     expect(score(march, call("answer_business_question", { question: "monthly_revenue" }), widgetOf).pass).toBe(true);
+  });
+
+  it("fails a text answer where a chart was expected", () => {
+    const chartOnly: Case = { ...march, accept: [{ tool: "answer_business_question" }] };
+    expect(score(chartOnly, call("answer_business_question", { question: "top_products" }), widgetOf)).toMatchObject({ tool: true, widget: false, pass: false });
   });
 
   it("expects silence when no tool fits", () => {

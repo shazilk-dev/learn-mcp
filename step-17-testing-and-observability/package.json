@@ -29,7 +29,7 @@
     "db:seed:mine": "node --env-file=.dev.vars scripts/seed-mine.ts",
     "db:seed:mine:prod": "node --env-file=.env.production scripts/seed-mine.ts",
     "embed": "node --env-file=.dev.vars --env-file=.env.embeddings scripts/embed.ts",
-    "evals": "node --env-file-if-exists=.dev.vars scripts/run-evals.ts",
+    "evals": "node --network-family-autoselection-attempt-timeout=5000 --env-file-if-exists=.dev.vars scripts/run-evals.ts",
     "eval:retrieval": "node --env-file-if-exists=.dev.vars scripts/eval-retrieval.ts",
     "eval:retrieval:real": "node --env-file=.dev.vars --env-file=.env.embeddings scripts/eval-retrieval.ts --embedder bge-m3",
     "explain": "node --env-file=.dev.vars scripts/explain-search.ts",

@@ -10,6 +10,8 @@ export type Widget = "sales-chart" | "orders-table" | "order-form" | "task-statu
 export interface Accepted {
   tool: string;
   args?: Record<string, string | number | boolean>;
+  // Only when this way opens a different screen from the case's `widget`.
+  widget?: Widget;
 }
 
 export interface Case {
@@ -29,13 +31,13 @@ export const TODAY = "2026-12-12";
 export const CASES: Case[] = [
   // ---- Numbers: two tools could answer several of these ---------------------
   { id: 1, who: "manager", prompt: "How did we do in March?", widget: "sales-chart", live: true,
-    accept: [{ tool: "get_sales_summary", args: { month: "2026-03" } }, { tool: "answer_business_question", args: { question: "monthly_revenue", month: "2026-03" } }] },
+    accept: [{ tool: "get_sales_summary", args: { month: "2026-03" } }] },
   { id: 2, who: "manager", prompt: "Show me a chart of our sales by month this year.", widget: "sales-chart", live: true,
     accept: [{ tool: "get_sales_summary", args: { group_by: "month", period: "this_year" } }] },
   { id: 3, who: "manager", prompt: "Who are our top 5 customers this year?", widget: "sales-chart",
-    accept: [{ tool: "get_sales_summary", args: { group_by: "customer", period: "this_year" } }, { tool: "answer_business_question", args: { question: "best_customers", period: "this_year" } }] },
+    accept: [{ tool: "get_sales_summary", args: { group_by: "customer", period: "this_year" } }] },
   { id: 4, who: "manager", prompt: "What have been our best-selling products over the last 3 months?", widget: "sales-chart",
-    accept: [{ tool: "get_sales_summary", args: { group_by: "product", period: "last_3_months" } }, { tool: "answer_business_question", args: { question: "top_products", period: "last_3_months" } }] },
+    accept: [{ tool: "get_sales_summary", args: { group_by: "product", period: "last_3_months" } }] },
   { id: 5, who: "manager", prompt: "Which customers stopped buying from us in the last 3 months?", widget: null,
     accept: [{ tool: "answer_business_question", args: { question: "lapsed_customers", period: "last_3_months" } }] },
   { id: 6, who: "manager", prompt: "Is there anything in our catalogue that has never sold at all?", widget: null,
@@ -69,7 +71,7 @@ export const CASES: Case[] = [
 
   // ---- Targets, news, the data itself ----------------------------------------
   { id: 18, who: "manager", prompt: "Are we on target this month?", widget: null,
-    accept: [{ tool: "get_company_playbook" }, { tool: "get_sales_summary" }] },
+    accept: [{ tool: "get_company_playbook" }, { tool: "get_sales_summary", widget: "sales-chart" }] },
   { id: 19, who: "manager", prompt: "What's new since this morning?", widget: null, live: true,
     accept: [{ tool: "list_recent_events" }] },
   { id: 20, who: "manager", prompt: "How are the tables in our sales database related to each other?", widget: null,
@@ -91,7 +93,7 @@ export const CASES: Case[] = [
   { id: 26, who: "manager", prompt: "Make me a sales report covering the last 18 months.", widget: "task-status",
     accept: [{ tool: "generate_sales_report", args: { months: 18 } }] },
   { id: 27, who: "manager", prompt: "Start our sales report for the calendar year 2025.", widget: null,
-    accept: [{ tool: "start_sales_report", args: { year: 2025 } }, { tool: "generate_sales_report", args: { months: 12, from_month: "2025-01" } }] },
+    accept: [{ tool: "start_sales_report", args: { year: 2025 } }, { tool: "generate_sales_report", args: { months: 12, from_month: "2025-01" }, widget: "task-status" }] },
   { id: 28, who: "manager", prompt: "Is the sales report ready yet?", widget: "task-status",
     accept: [{ tool: "get_report_status" }] },
   { id: 29, who: "manager", prompt: "How is my order import going?", widget: null,

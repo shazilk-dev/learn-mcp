@@ -108,7 +108,7 @@ export function createServer(db: Db, who: TenantContext, services: Services, tod
         "Returns the design of the sales database: the tables (customers, categories, products, orders, order_items), " +
         "their columns and types, and their keys and rules (primary keys, foreign keys, unique and check constraints). " +
         "Use it when the user asks how the data is organised, what a table or column means, how tables relate, or to draw an ER diagram. " +
-        "It returns the design only, not any sales rows; use answer_business_question for numbers.",
+        "It returns the design only, not any sales rows; use get_sales_summary or answer_business_question for numbers.",
       inputSchema: z.object({}),
       outputSchema: z.object({
         tables: z.array(
@@ -146,6 +146,8 @@ export function createServer(db: Db, who: TenantContext, services: Services, tod
       title: "Answer a sales question",
       description:
         "Answers ONE named business question from the signed-in user's own company sales data, using a fixed, reviewed query. " +
+        "For revenue by month, the top or best-selling products, or the top or best customers, use get_sales_summary instead: " +
+        "it gives the same numbers AND shows a chart. Use this tool for the other questions. " +
         `Pick the question that matches what the user asked: ${questionList}. ` +
         "Choose the period from the user's words ('last month' -> last_month); use 'month' (YYYY-MM) for a specific month. " +
         "Money is in the company's own currency. " +
@@ -341,8 +343,9 @@ export function createServer(db: Db, who: TenantContext, services: Services, tod
         `Month grouping returns up to ${MAX_MONTHS} months in calendar order. ` +
         "Choose the period from the user's words ('last month' -> last_month); use 'month' (YYYY-MM) for one specific month. " +
         "Product and customer rows include their id, for list_orders filters. " +
-        "In apps that can show screens this opens a SALES CHART with the numbers behind it; use it for questions about trends, " +
-        "top products or customers, or when the user asks for a chart or graph. Elsewhere the same numbers come back as text.",
+        "In apps that can show screens this opens a SALES CHART with the numbers behind it. It is the FIRST choice for " +
+        "'how did we do', revenue by month, trends, top or best-selling products and top or best customers, " +
+        "even when the user does not ask for a chart. Elsewhere the same numbers come back as text.",
       inputSchema: z.object({
         group_by: z.enum(GROUPINGS).describe("How to group the totals: month, product or customer."),
         period: z.enum(PERIODS).default("last_12_months").describe("Which dates to include, counted from today. Defaults to last_12_months."),

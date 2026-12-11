@@ -95,7 +95,8 @@ async function signIn(): Promise<string> {
   const registered = await fetch(`${BASE}/api/auth/oauth2/register`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ client_name: "Step 17 evals", redirect_uris: [redirect], token_endpoint_auth_method: "none", grant_types: ["authorization_code"], response_types: ["code"] }),
+    // "native": a program on this computer, so it may use a 127.0.0.1 address.
+    body: JSON.stringify({ client_name: "Step 17 evals", application_type: "native", redirect_uris: [redirect], token_endpoint_auth_method: "none", grant_types: ["authorization_code"], response_types: ["code"] }),
   });
   if (!registered.ok) throw new Error(`Could not register with ${BASE}: ${registered.status}`);
   const { client_id } = (await registered.json()) as { client_id: string };
@@ -169,6 +170,20 @@ const SYSTEM = `You are the assistant of a signed-in user of Stockroom, a compan
 // fallback model on purpose: the eval measures ONE model; a refusal is a fail.
 const SETTINGS = { output_config: { effort: "low" as const } };
 
+// A slow or dropping connection is waited out, so a run you have signed in for
+// is not thrown away. A request that never arrived costs nothing.
+async function patient<T>(send: () => Promise<T>): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await send();
+    } catch (error) {
+      if (!(error instanceof Anthropic.APIConnectionError) || attempt >= 4) throw error;
+      console.log(`  (could not reach the Claude API, trying again in ${attempt * 15} s)`);
+      await new Promise((resolve) => setTimeout(resolve, attempt * 15_000));
+    }
+  }
+}
+
 interface Result extends Score {
   id: number;
   prompt: string;
@@ -184,14 +199,14 @@ function result(test: Case, calls: ToolCall[], widgetOf: (tool: string) => Widge
 
 async function choice(test: Case, tools: Anthropic.Tool[], widgetOf: (tool: string) => Widget): Promise<Result> {
   mayAfford(16_000, 1500);
-  const message = await client.messages.create({
+  const message = await patient(() => client.messages.create({
     model: MODEL,
     max_tokens: 1500,
     ...SETTINGS,
     system: SYSTEM,
     tools,
     messages: [{ role: "user", content: test.prompt }],
-  });
+  }));
   await paid(message.usage);
   const calls = message.content.filter((b) => b.type === "tool_use").map((b) => ({ name: b.name, input: b.input as Record<string, unknown> }));
   return result(test, calls, widgetOf, message.stop_reason === "refusal" || message.stop_reason === "max_tokens" ? message.stop_reason : undefined);
@@ -199,7 +214,7 @@ async function choice(test: Case, tools: Anthropic.Tool[], widgetOf: (tool: stri
 
 async function live(test: Case, token: string, allowed: string[], widgetOf: (tool: string) => Widget): Promise<Result> {
   mayAfford(60_000, 2000);
-  const message = await client.beta.messages.create({
+  const message = await patient(() => client.beta.messages.create({
     model: MODEL,
     max_tokens: 2000,
     ...SETTINGS,
@@ -216,7 +231,7 @@ async function live(test: Case, token: string, allowed: string[], widgetOf: (too
       },
     ],
     messages: [{ role: "user", content: test.prompt }],
-  });
+  }));
   await paid(message.usage);
   const calls: ToolCall[] = [];
   let failed = 0;
@@ -231,6 +246,9 @@ async function live(test: Case, token: string, allowed: string[], widgetOf: (too
 
 // ---- Run ----------------------------------------------------------------------
 
+// Free, and before the sign-in: no point asking you to sign in if the Claude
+// API cannot be reached or the key is wrong.
+await patient(() => client.models.list({ limit: 1 }));
 const token = await signIn();
 const serverTools = await toolsOf(token);
 const screens = new Map(serverTools.map((t) => [t.name, (/\/([a-z-]+)\.html$/.exec(t._meta?.ui?.resourceUri ?? "")?.[1] ?? null) as Widget]));
@@ -267,15 +285,15 @@ try {
   }
 } finally {
   // Written even when the budget stops the run: what ran is still evidence.
-  const table = (rows: Result[]) =>
+  const table = (rows: Result[], screensShown = true) =>
     `Passed **${rows.filter((r) => r.pass).length} of ${rows.length}**.\n\n| # | Prompt | Called | Tool | Args | Widget | Result |\n|---|---|---|---|---|---|---|\n` +
-    rows.map((r) => `| ${r.id} | ${r.prompt} | ${r.called} | ${r.tool ? "ok" : "no"} | ${r.args ? "ok" : "no"} | ${r.widget ? "ok" : "no"} | ${r.pass ? "pass" : "**fail**"}${r.note ? ` (${r.note})` : ""} |`).join("\n");
+    rows.map((r) => `| ${r.id} | ${r.prompt} | ${r.called} | ${r.tool ? "ok" : "no"} | ${r.args ? "ok" : "no"} | ${!screensShown ? "not shown" : r.widget ? "ok" : "no"} | ${r.pass ? "pass" : "**fail**"}${r.note ? ` (${r.note})` : ""} |`).join("\n");
   const stamp = thisRun.at.replace(/[:.]/g, "-");
   if (out.choice?.length || out.live?.length) {
     const report =
       `# Eval run, ${thisRun.at.slice(0, 16).replace("T", " ")} UTC\n\nModel \`${MODEL}\`, effort low, server \`${BASE}/mcp\`. This run cost $${thisRun.usd.toFixed(3)} (all runs so far: $${spend.totalUsd.toFixed(3)}).\n` +
       (out.choice ? `\n## Choice only (nothing is run)\n\n${table(out.choice)}\n` : "") +
-      (out.live ? `\n## Live, through the MCP connector (read-only tools, screens not shown)\n\n${table(out.live)}\n` : "");
+      (out.live ? `\n## Live, through the MCP connector (read-only tools, screens not shown)\n\n${table(out.live, false)}\n` : "");
     await writeFile(file(`results-${stamp}-${MODEL}.md`), report);
     console.log(`\nSaved evals/results-${stamp}-${MODEL}.md`);
   }
