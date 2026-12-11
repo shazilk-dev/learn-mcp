@@ -10,7 +10,7 @@ CONFIRM_STATE_SECRET=replace-me-with-another-long-random-string-32-chars-min
 BETTER_AUTH_URL=http://localhost:8787
 # TWO TEST databases, both the OWNER (superuser-like) string. Used by the db:*
 # and tenants:* scripts and by `npm run test:sql`, never by the Worker.
-# Step 16 has NO Neon -dev branch: the free plan allows 10 branches per project
+# Step 17 has NO Neon -dev branch: the free plan allows 10 branches per project
 # and the main project is full. So the SQL tests run against a throwaway
 # Postgres 17 with pgvector instead: CI's container (.github/workflows/step-17.yml)
 # or one on your own machine, for example:

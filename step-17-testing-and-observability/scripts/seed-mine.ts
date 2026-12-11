@@ -2,7 +2,7 @@
 // account sees it in Claude and ChatGPT.
 //
 //   npm run db:seed:mine -- --org <your company id>         (your test database)
-//   npm run db:seed:mine:prod -- --org <your company id>    (real step-15 branch)
+//   npm run db:seed:mine:prod -- --org <your company id>    (real step-17 branch)
 //
 // For an ENTERPRISE company, add --target HYPERDRIVE_ENTERPRISE, so the data
 // goes into its own database (set its tier with tenants:set first).

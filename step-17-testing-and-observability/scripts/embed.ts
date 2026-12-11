@@ -5,7 +5,7 @@
 //
 //   npm run embed -- --org <company id> --policies traders [--products]
 //   npm run embed -- --org <company id> --policies enterprise --products --target HYPERDRIVE_ENTERPRISE
-//   npm run embed:prod -- --org <company id> --policies traders --products     (the real step-15 branch)
+//   npm run embed:prod -- --org <company id> --policies traders --products     (the real step-17 branch)
 //
 // --embedder test    use the offline test embedder instead of bge-m3. Only for
 //                    a throwaway dev branch: its vectors are NOT meaningful, and

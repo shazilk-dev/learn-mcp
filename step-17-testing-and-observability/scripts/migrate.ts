@@ -1,7 +1,7 @@
 // Migrates the ONE database in DATABASE_URL (the shared database).
 //
 //   npm run db:migrate        -> your test database (DATABASE_URL in .dev.vars)
-//   npm run db:migrate:prod   -> your real step-15 branch (.env.production)
+//   npm run db:migrate:prod   -> your real step-17 branch (.env.production)
 //
 // To migrate the shared database AND every dedicated one, use
 // `npm run db:migrate:all` (migrate-all.ts).
