@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# Step 17: the architecture check. It fails any change that crosses a boundary
+# in ARCHITECTURE.md, and names the rule, the file and the line.
+# Run it with:  npm run check:architecture   (CI runs it on every push)
+#
+# It FAILS, never passes quietly, when it cannot do its job: a folder is
+# missing, a folder has no source files, or a search itself breaks.
+#
+# WHAT IT CANNOT CATCH (it reads text, line by line; it does not understand code):
+#   - a name built at run time:  import("p" + "g"), env["BETTER_AUTH_" + "SECRET"]
+#   - something passed on under another name: db.ts re-exporting the driver, or
+#     a secret handed to a function in another file
+#   - a statement split across lines (BEGIN built from two strings)
+#   - a tool input schema defined elsewhere and only referred to by name
+#   - a forbidden line hidden after other code inside a block comment
+#   - anything about DATA: whether a query filters by company is proved by
+#     test/query-check.test.ts, the SQL tests and the end-to-end tests
+set -u
+cd "$(dirname "$0")/.." || exit 2
+
+bad=0
+fail() { echo "FAIL $1"; bad=1; }
+
+# All source lines of a folder as "file:line:code", with whole-line comments
+# left out (comments may talk about a forbidden word).
+CODE=""
+load() {
+  local folder="$1" files
+  [ -d "$folder" ] || { echo "FAIL setup: folder '$folder' is missing, so its rules cannot be checked"; exit 1; }
+  files=$(find "$folder" -type f \( -name '*.ts' -o -name '*.tsx' \) ! -name 'widgets-generated.ts' ! -name '*.d.ts' | sort) ||
+    { echo "FAIL setup: could not list '$folder'"; exit 1; }
+  [ -n "$files" ] || { echo "FAIL setup: no source files in '$folder'"; exit 1; }
+  # shellcheck disable=SC2086  (the file names have no spaces)
+  CODE=$(awk '{ sub(/\r$/, "") } !/^[[:space:]]*(\/\/|\/\*|\*)/ { print FILENAME ":" FNR ":" $0 }' $files) ||
+    { echo "FAIL setup: could not read '$folder'"; exit 1; }
+}
+
+# forbid <rule> <regex> <files that MAY have it (regex on the path, or '-')>
+# Searches the loaded code. grep: 0 = found, 1 = not found, more = broken.
+forbid() {
+  local rule="$1" pattern="$2" allowed="$3" hits status
+  hits=$(printf '%s\n' "$CODE" | grep -E -- "^[^:]+:[0-9]+:.*($pattern)")
+  status=$?
+  [ "$status" -gt 1 ] && { echo "FAIL setup: the search for rule '$rule' broke"; exit 1; }
+  if [ "$allowed" != "-" ] && [ -n "$hits" ]; then
+    hits=$(printf '%s\n' "$hits" | grep -vE -- "^($allowed):")
+    status=$?
+    [ "$status" -gt 1 ] && { echo "FAIL setup: the search for rule '$rule' broke"; exit 1; }
+  fi
+  [ -n "$hits" ] && fail "$rule
+$(printf '%s\n' "$hits" | sed 's/^/    /')"
+}
+
+load src
+
+# Rule 1: one door to the database.
+forbid "rule 1: only src/db.ts imports the database driver" \
+  "from [\"']pg[\"']|require\([\"']pg[\"']\)|import\([\"']pg[\"']\)" "src/db\.ts"
+forbid "rule 1: only src/db.ts opens or ends a transaction" \
+  "[\"'\`](BEGIN|COMMIT|ROLLBACK)[\"'\`;]" "src/db\.ts"
+forbid "rule 1: only src/db.ts sets the company (set_config)" \
+  "set_config" "src/db\.ts"
+
+# Rule 2: names that separate companies are built in one place.
+forbid "rule 2: only src/tenant.ts builds 'org:' keys and names (observe.ts only labels log lines)" \
+  "[\"'\`]org:|\[[\"']org[\"']" "src/tenant\.ts|src/observe\.ts"
+forbid "rule 2: nothing calls the KV namespace directly (use settings.ts / router.ts with tenantKey)" \
+  "SETTINGS_KV\.(get|put|delete|list|getWithMetadata)" "-"
+unnamed=$(printf '%s\n' "$CODE" | grep -E "(getByName|idFromName)\(" | grep -vE "(tenantObjectName|tenantCompanyObjectName)\(")
+[ -n "$unnamed" ] && fail "rule 2: a Durable Object name must come from tenantObjectName or tenantCompanyObjectName
+$(printf '%s\n' "$unnamed" | sed 's/^/    /')"
+
+# Rule 3: secrets are read in two places.
+forbid "rule 3: only src/auth.ts and src/index.ts read secrets" \
+  "BETTER_AUTH_SECRET|CONFIRM_STATE_SECRET" "src/auth\.ts|src/index\.ts"
+
+# Rule 4: which folders may import which.
+forbid "rule 4: server code never imports tests, scripts or database tools" \
+  "(from|import\() ?[\"'](\.\./)+(test|tests|scripts|db|evals)/" "-"
+
+# Rule 5: no tool takes a company or user id. Looks only inside inputSchema
+# blocks (output and queue-message schemas may name ids).
+files=$(grep -lE "inputSchema:" src/*.ts) || { echo "FAIL setup: found no inputSchema in src/, so rule 5 cannot be checked"; exit 1; }
+# shellcheck disable=SC2086
+ids=$(awk '
+  { sub(/\r$/, "") }
+  FNR == 1 { depth = 0; inside = 0 }
+  !inside && /inputSchema:/ { inside = 1; depth = 0 }
+  inside {
+    if ($0 !~ /^[[:space:]]*\/\// && $0 ~ /(^|[^A-Za-z_])(org|company|user|tenant)_?[Ii][Dd][[:space:]]*:/) print FILENAME ":" FNR ":" $0
+    line = $0
+    opened = gsub(/\(/, "", line); closed = gsub(/\)/, "", line)
+    depth += opened - closed
+    if (depth <= 0) inside = 0
+  }' $files) || { echo "FAIL setup: the search for rule 5 broke"; exit 1; }
+[ -n "$ids" ] && fail "rule 5: a tool input must never ask for a company or user id
+$(printf '%s\n' "$ids" | sed 's/^/    /')"
+
+# Rule 6: the audit log has one writer.
+forbid "rule 6: only src/audit.ts writes the audit log" \
+  "(INSERT INTO|UPDATE|DELETE FROM) +audit_log" "src/audit\.ts"
+
+# Rule 7: logs have one door, so personal data has one place to be stopped.
+forbid "rule 7: only src/observe.ts writes to the console" \
+  "console\.[a-z]+\(" "src/observe\.ts"
+
+# Rule 4 again, for the screens: widgets never import server code.
+load widgets/src
+forbid "rule 4: widgets never import server code" \
+  "(from|import\() ?[\"'](\.\./)+src/(db|server|index|tenant|auth|databases|router)[\"']" "-"
+forbid "rule 1: widgets never import the database driver" \
+  "from [\"']pg[\"']|require\([\"']pg[\"']\)|import\([\"']pg[\"']\)" "-"
+
+[ "$bad" = 0 ] && echo "check-architecture: all rules hold"
+exit "$bad"
