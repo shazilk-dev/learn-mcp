@@ -1,0 +1,69 @@
+/* Colours come from the host (--color-* variables sent through the MCP Apps
+   theming API), so the widget matches Claude and ChatGPT, light and dark.
+   The fallbacks only matter when a host sends none. */
+:root {
+  color-scheme: light dark;
+  --w-bg: var(--color-background-primary, #ffffff);
+  --w-bg2: var(--color-background-secondary, #f5f5f4);
+  --w-text: var(--color-text-primary, #1c1917);
+  --w-text2: var(--color-text-secondary, #57534e);
+  --w-border: var(--color-border-secondary, #d6d3d1);
+  --w-accent: var(--color-text-info, #1d4ed8);
+  --w-danger: var(--color-text-danger, #b91c1c);
+  --w-warn: var(--color-text-warning, #b45309);
+  --w-radius: var(--border-radius-md, 8px);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --w-bg: var(--color-background-primary, #1c1917);
+    --w-bg2: var(--color-background-secondary, #292524);
+    --w-text: var(--color-text-primary, #fafaf9);
+    --w-text2: var(--color-text-secondary, #d6d3d1);
+    --w-border: var(--color-border-secondary, #57534e);
+    --w-accent: var(--color-text-info, #93c5fd);
+    --w-danger: var(--color-text-danger, #fca5a5);
+    --w-warn: var(--color-text-warning, #fcd34d);
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: transparent; }
+body {
+  font-family: var(--font-sans, system-ui, sans-serif);
+  font-size: var(--font-text-sm-size, 14px);
+  line-height: 1.4;
+  color: var(--w-text);
+  padding: 12px;
+}
+h1 { font-size: var(--font-heading-sm-size, 16px); margin: 0 0 4px; }
+.sub { color: var(--w-text2); margin: 0 0 12px; font-size: var(--font-text-xs-size, 12px); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--w-border); vertical-align: top; }
+th { color: var(--w-text2); font-weight: var(--font-weight-medium, 500); font-size: var(--font-text-xs-size, 12px); }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.table-wrap { overflow-x: auto; }
+button, input, select {
+  font: inherit; color: var(--w-text); background: var(--w-bg2);
+  border: 1px solid var(--w-border); border-radius: var(--w-radius); padding: 6px 10px;
+}
+button { cursor: pointer; }
+button.primary { background: var(--w-accent); color: var(--w-bg); border-color: var(--w-accent); font-weight: var(--font-weight-semibold, 600); }
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--w-accent); outline-offset: 2px; }
+button.link { border: none; background: none; padding: 0; color: var(--w-accent); text-decoration: underline; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.spacer { flex: 1; }
+.notice { padding: 10px 12px; border-radius: var(--w-radius); background: var(--w-bg2); border: 1px solid var(--w-border); white-space: pre-wrap; }
+.notice.error { color: var(--w-danger); border-color: var(--w-danger); }
+.notice.ok { border-color: var(--w-accent); }
+.tag { color: var(--w-warn); font-size: var(--font-text-xs-size, 12px); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+details summary { cursor: pointer; color: var(--w-accent); margin-top: 8px; }
+.nowrap { white-space: nowrap; }
+/* Long names wrap inside their own column instead of squeezing the others. */
+.wrap { overflow-wrap: anywhere; }
+/* Step 14: the report's progress bar. */
+.bar { height: 10px; border-radius: 999px; background: var(--w-bg2); border: 1px solid var(--w-border); overflow: hidden; margin: 8px 0 4px; }
+.bar .fill { height: 100%; background: var(--w-accent); transition: width 0.4s ease; }
+.bar .fill.stopped { background: var(--w-text2); }
+.row.two { align-items: flex-start; }
+.row.two > table { flex: 1 1 220px; }

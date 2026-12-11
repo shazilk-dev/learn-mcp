@@ -1,0 +1,68 @@
+# CI for step 15 (business events: outbox, queue, webhooks). Runs only when this step's folder or this
+# file changes. No secrets: the database is a throwaway pgvector container, and
+# the embeddings are the offline test embedder plus the recorded bge-m3 vectors,
+# so nothing here calls Cloudflare or costs money.
+name: step-15
+
+on:
+  push:
+    paths:
+      - "step-15-events/**"
+      - ".github/workflows/step-15.yml"
+  pull_request:
+    paths:
+      - "step-15-events/**"
+      - ".github/workflows/step-15.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: step-15-events
+    services:
+      postgres:
+        # Postgres 17 with the pgvector extension installed, like Neon.
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Two databases in the one container: the shared one and the "enterprise" one.
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/shared
+      DATABASE_URL_ENTERPRISE: postgres://postgres:postgres@localhost:5432/enterprise
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-15-events/package-lock.json
+      - run: npm ci
+      - name: Create the two databases
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE shared"
+          PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE enterprise"
+      - name: "Widgets build, types (cf workers types + tsc) and Worker tests, including events and the delivery queue"
+        run: |
+          npm run typecheck
+          npm run test:worker
+      - name: Migrate both databases
+        run: node scripts/migrate-all.ts  # CI has no .dev.vars; the job env sets the database strings
+      - name: "SQL tests (real Postgres: row-level security, vectors, cross-tenant)"
+        run: npm run test:sql
+      - name: "Retrieval eval with the offline embedder (a floor: it must not get worse)"
+        run: npm run eval:retrieval -- --products --min-found 4 --min-abstain 2
+      - name: Retrieval eval with the recorded bge-m3 vectors (the real quality gate)
+        if: hashFiles('step-15-events/evals/recorded-bge-m3.json') != ''
+        run: npm run eval:retrieval -- --embedder recorded --products

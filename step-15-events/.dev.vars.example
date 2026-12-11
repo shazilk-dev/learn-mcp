@@ -1,0 +1,47 @@
+# Step 15 local settings (placeholders only). Copy this file to .dev.vars and
+# fill it in. .dev.vars is git-ignored: never commit it.
+
+# A long random string, 32+ characters. Make one with: openssl rand -base64 32
+BETTER_AUTH_SECRET=replace-me-with-a-long-random-string
+# Where the Worker is reachable. Local dev uses http://localhost:8787
+BETTER_AUTH_URL=http://localhost:8787
+# TWO TEST databases, both the OWNER (superuser-like) string. Used by the db:*
+# and tenants:* scripts and by `npm run test:sql`, never by the Worker.
+# Step 15 has NO Neon -dev branch: the free plan allows 10 branches per project
+# and the main project is full. So the SQL tests run against a throwaway
+# Postgres 17 with pgvector instead: CI's container (.github/workflows/step-15.yml)
+# or one on your own machine, for example:
+#   docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres pgvector/pgvector:pg17
+#   (then CREATE DATABASE shared; CREATE DATABASE enterprise;)
+DATABASE_URL=postgres://postgres:postgres@localhost:5432/shared
+DATABASE_URL_ENTERPRISE=postgres://postgres:postgres@localhost:5432/enterprise
+
+# ---------------------------------------------------------------------------
+# TWO more git-ignored files (both are already in the repo's .gitignore):
+#
+# 1. .env  (read by the local dev server, `cf dev`, as environment variables,
+#    NOT by the Worker; .dev.vars does not work for this one; see
+#    https://developers.cloudflare.com/hyperdrive/configuration/local-development/).
+#    The APP_CONNECTOR strings of the two databases `cf dev` should use (the test ones, or the step-15 branches),
+#    so local runs log in as the same least-privilege role as production.
+#    Locally there is no Hyperdrive pooling: `cf dev` connects straight to Neon.
+#    Use the DIRECT hosts (no "-pooler" in them):
+#
+#    CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE=postgresql://app_connector:PASSWORD@HOST/neondb?sslmode=require
+#    CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE_ENTERPRISE=postgresql://app_connector:PASSWORD@HOST/neondb?sslmode=require
+#
+# 2. .env.production  (read only by the *:prod scripts). The OWNER strings of
+#    the two real step-15 branches:
+#
+#    DATABASE_URL=postgresql://neondb_owner:PASSWORD@HOST/neondb?sslmode=require
+#    DATABASE_URL_ENTERPRISE=postgresql://neondb_owner:PASSWORD@HOST/neondb?sslmode=require
+#
+# The production Worker has no database secret: its connection strings (the
+# step-15 branches, app_connector role) live inside the two Hyperdrive configs.
+
+# ---------------------------------------------------------------------------
+# Step 08 (search by meaning, carried into step 09): `npm run embed` reads a THIRD git-ignored file,
+# .env.embeddings, with a Workers AI token. See env.embeddings.example (it is
+# named without the leading dot so Git keeps it in your fork).
+# `cf dev` reaches the AI binding remotely, so let Claude run `npx cf auth login`
+# first if you test search locally with real embeddings.
