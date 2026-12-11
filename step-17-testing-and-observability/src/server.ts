@@ -108,7 +108,8 @@ export function createServer(db: Db, who: TenantContext, services: Services, tod
         "Returns the design of the sales database: the tables (customers, categories, products, orders, order_items), " +
         "their columns and types, and their keys and rules (primary keys, foreign keys, unique and check constraints). " +
         "Use it when the user asks how the data is organised, what a table or column means, how tables relate, or to draw an ER diagram. " +
-        "It returns the design only, not any sales rows; use get_sales_summary or answer_business_question for numbers.",
+        "It returns the design only, not any sales rows; use get_sales_summary or answer_business_question for numbers. " +
+        "Not for questions about the old spreadsheet, or why it gave wrong or conflicting answers: use compare_designs for those.",
       inputSchema: z.object({}),
       outputSchema: z.object({
         tables: z.array(
