@@ -1,0 +1,66 @@
+# CI for step 17 (testing and observability). Runs on EVERY push and pull
+# request, with no path filter, so the cross-tenant suite and the architecture
+# check can never be skipped. No secrets: the databases are a throwaway
+# pgvector container, and nothing here calls Cloudflare or a paid API
+# (`npm run evals` is run by hand, never here).
+name: step-17
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: step-17-testing-and-observability
+    services:
+      postgres:
+        # Postgres 17 with the pgvector extension installed, like Neon.
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Two databases in the one container: the shared one and the "enterprise" one.
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/shared
+      DATABASE_URL_ENTERPRISE: postgres://postgres:postgres@localhost:5432/enterprise
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-17-testing-and-observability/package-lock.json
+      - run: npm ci
+      - name: Architecture check (the boundaries in ARCHITECTURE.md)
+        run: npm run check:architecture
+      - name: Security checks (no token passthrough, no HTML injection, no hard-coded secrets)
+        run: npm run check:security
+      - name: Widgets build and types (cf workers types + tsc)
+        run: npm run typecheck
+      - name: Unit and integration tests in the Workers runtime
+        run: npm run test:worker
+      - name: Create the two databases
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE shared"
+          PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE enterprise"
+      - name: Migrate both databases
+        run: node scripts/migrate-all.ts # CI has no .dev.vars; the job env sets the database strings
+      - name: "SQL tests (real Postgres: row-level security, vectors, cross-tenant)"
+        run: npm run test:sql
+      - name: "End-to-end cross-tenant tests (the whole Worker against real Postgres)"
+        run: npm run test:e2e
+      - name: "Retrieval eval with the offline embedder (a floor: it must not get worse)"
+        run: npm run eval:retrieval -- --products --min-found 4 --min-abstain 2
+      - name: Retrieval eval with the recorded bge-m3 vectors (the real quality gate)
+        run: npm run eval:retrieval -- --embedder recorded --products
