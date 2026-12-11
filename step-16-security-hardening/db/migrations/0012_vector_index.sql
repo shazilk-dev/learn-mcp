@@ -1,0 +1,18 @@
+-- 0012: an approximate-nearest-neighbour index (HNSW) on the passage vectors.
+--
+-- Added only AFTER measuring the search without it (scripts/explain-search.ts):
+-- without an index, Postgres already reads only the signed-in company's
+-- passages (through the primary key) and ranks them exactly. An index only
+-- pays off when a company has tens of thousands of passages.
+--
+-- Know the catch before relying on it: this ONE index covers EVERY company's
+-- passages. For a query, the index returns its nearest candidates over all
+-- companies, and only THEN does row-level security remove the other companies'
+-- rows, so a company with few passages could get fewer than 3 answers (or none)
+-- even though it has matching rules. pgvector 0.8's iterative scan keeps
+-- walking the index until enough rows survive the filter. db.ts switches it on
+-- for every tenant transaction (hnsw.iterative_scan = relaxed_order).
+-- test/sql/vector.test.ts proves both the problem and the fix with the index forced on.
+--
+-- cosine ops, because search uses <=> (cosine distance).
+CREATE INDEX policy_passages_embedding_hnsw ON policy_passages USING hnsw (embedding vector_cosine_ops);
