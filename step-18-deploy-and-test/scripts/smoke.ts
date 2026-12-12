@@ -51,8 +51,19 @@ const patient = async (url: string, init?: RequestInit): Promise<Response> => {
 
 console.log(`Smoke test of ${base} (expecting ${expectEnv})\n`);
 
-const health = await patient(`${base}/health`);
-const body = (await health.json().catch(() => ({}))) as { ok?: boolean; environment?: string; version?: string; tag?: string };
+const readHealth = async () => {
+  const response = await patient(`${base}/health`);
+  const json = (await response.json().catch(() => ({}))) as { ok?: boolean; environment?: string; version?: string; tag?: string };
+  return { health: response, body: json };
+};
+let { health, body } = await readHealth();
+// A new deployment (or a rollback) takes a few seconds to reach every Cloudflare location,
+// so when a version is expected, wait up to a minute for it before calling it a failure.
+for (let waited = 0; expectVersion && body.version !== expectVersion && waited < 60; waited += 5) {
+  console.log(`      still ${body.version ?? "unknown"}, waiting for the new deployment to arrive...`);
+  await new Promise((resolve) => setTimeout(resolve, 5000));
+  ({ health, body } = await readHealth());
+}
 check(health.status === 200 && body.ok === true, "/health answers", `status ${health.status}`);
 check(body.environment === expectEnv, `it is the ${expectEnv} environment`, `says ${body.environment}`);
 console.log(`      live version: ${body.version ?? "unknown"}${body.tag ? `, tag ${body.tag}` : ""}`);

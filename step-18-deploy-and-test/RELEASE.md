@@ -59,7 +59,7 @@ D1 (sign-in data) migrations are applied by hand when there is one: `CLOUDFLARE_
 
 - [ ] CI `test`, `eval-gate` and `deploy-staging` are green for this commit
 - [ ] The staging cross-tenant suite ran in `deploy-staging` and passed (a leak stops the release)
-- [ ] I ran the manual plan in `TEST-PLAN.md` on staging (the core prompts in claude.ai and ChatGPT)
+- [ ] For a release that changes a tool or a screen, I ran that chat of `TEST-PLAN.md` in claude.ai on staging
 - [ ] `CHANGELOG.md` is updated, and any change to a tool is on purpose
 - [ ] Migrations for this release are expand-only, and already applied to production
 - [ ] I know the version id that is live **now** (`npm run smoke` or `npm run versions`): that is my rollback target
@@ -85,6 +85,8 @@ npx cf workers deployments create --mode production --worker learn-mcp-step-18 -
 npx cf workers deployments create --mode production --worker learn-mcp-step-18 --strategy percentage \
   --versions '[{"version_id":"<NEW>","percentage":100}]'
 ```
+
+A new deployment takes a few seconds to reach every Cloudflare location. In my practice rollout the smoke test ran straight after the switch and still saw the old version, so `npm run smoke -- --version <id>` now waits up to a minute for it.
 
 Limits I accept: only the last 100 versions can be used, and Durable Objects run **one** version of their class at a time, so a release that changes a Durable Object's code is not a good fit for a gradual rollout.
 
