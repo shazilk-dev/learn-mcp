@@ -107,6 +107,7 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           EVALS_BUDGET_USD: "0.05" # a hard cap for this one run
+          EVALS_FRESH_LEDGER: "1" # the cap is for this run alone (the laptop total in spend.json does not apply)
         run: |
           if [ -z "$ANTHROPIC_API_KEY" ]; then echo "ANTHROPIC_API_KEY is not set, so the gate cannot run, and a gate that cannot run must not pass."; exit 1; fi
           npm run evals:gate

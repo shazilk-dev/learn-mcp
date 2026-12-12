@@ -60,7 +60,13 @@ const price = PRICES[MODEL];
 if (!price) throw new Error(`No price for ${MODEL}, so its cost can't be limited. Use one of: ${Object.keys(PRICES).join(", ")}.`);
 
 interface Spend { totalUsd: number; runs: { at: string; model: string; part: string; requests: number; usd: number }[] }
-const spend: Spend = await readFile(file("spend.json"), "utf8").then((t) => JSON.parse(t) as Spend, () => ({ totalUsd: 0, runs: [] }));
+// On my laptop the ledger is evals/spend.json and counts every run ever made. CI sets
+// EVALS_FRESH_LEDGER=1: its checkout is new each time and holds my laptop's total, so the
+// cap there (EVALS_BUDGET_USD) is for that one run only.
+const spend: Spend =
+  process.env.EVALS_FRESH_LEDGER === "1"
+    ? { totalUsd: 0, runs: [] }
+    : await readFile(file("spend.json"), "utf8").then((t) => JSON.parse(t) as Spend, () => ({ totalUsd: 0, runs: [] }));
 const thisRun = { at: new Date().toISOString(), model: MODEL, part: PART, requests: 0, usd: 0 };
 
 interface Usage { input_tokens: number; output_tokens: number; cache_creation_input_tokens?: number | null; cache_read_input_tokens?: number | null }
@@ -72,7 +78,7 @@ async function paid(usage: Usage): Promise<void> {
   spend.totalUsd += usd;
   if (thisRun.requests === 1) spend.runs.push(thisRun);
   // Saved after every request, so a run that is stopped still counts.
-  await writeFile(file("spend.json"), JSON.stringify(spend, null, 2) + "\n");
+  if (process.env.EVALS_FRESH_LEDGER !== "1") await writeFile(file("spend.json"), JSON.stringify(spend, null, 2) + "\n");
 }
 // Before each request: could it take us past the budget, in the worst case?
 function mayAfford(inputTokens: number, maxOutput: number): void {
