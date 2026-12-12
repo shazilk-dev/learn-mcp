@@ -121,7 +121,7 @@ jobs:
     needs: [test, eval-gate]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip deploy]')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     environment: staging
     env:
       CF_SEND_TELEMETRY: "false"
@@ -154,6 +154,11 @@ jobs:
       - name: Smoke test staging
         run: npm run smoke -- --url "$STAGING_URL" --env staging
       - name: Cross-tenant suite against the staging databases
+        # The runner is in the US and the database in Singapore, so a test with dozens of
+        # calls needs minutes, not 30 seconds (the first run failed three tests this way:
+        # timeouts, not leaks).
+        env:
+          SQL_TEST_TIMEOUT_MS: "240000"
         run: npm run test:sql
 
   deploy-production:

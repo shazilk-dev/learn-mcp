@@ -13,7 +13,12 @@ export default defineConfig({
   test: {
     include: ["test/sql/**/*.test.ts", "tests/tenancy/sql/**/*.test.ts"],
     environment: "node",
-    testTimeout: 30_000,
+    // 30 s is plenty for a database on the same machine or in CI's container. Against a
+    // database on another continent (step 18: the staging Neon branch is in Singapore and
+    // GitHub's runner is in the US) a test that makes dozens of calls needs more, so the
+    // staging job sets SQL_TEST_TIMEOUT_MS. A longer wait never hides a failure: an
+    // assertion that is wrong still fails at once; only a slow answer is waited for.
+    testTimeout: Number(process.env.SQL_TEST_TIMEOUT_MS ?? 30_000),
     // beforeEach copies the demo company over the internet; 10 s (the default)
     // is too short on a slow link, and a half-run hook breaks the tests after it.
     hookTimeout: 60_000,
