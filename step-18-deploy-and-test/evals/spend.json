@@ -1,0 +1,40 @@
+{
+  "totalUsd": 0.36198549500000016,
+  "runs": [
+    {
+      "at": "2026-12-11T12:24:46.552Z",
+      "model": "claude-haiku-5-5",
+      "part": "choice",
+      "requests": 30,
+      "usd": 0.007386850000000002
+    },
+    {
+      "at": "2026-12-11T13:47:44.504Z",
+      "model": "claude-sonnet-5-5",
+      "part": "both",
+      "requests": 38,
+      "usd": 0.16798549999999995
+    },
+    {
+      "at": "2026-12-11T14:09:32.975Z",
+      "model": "claude-sonnet-5-5",
+      "part": "both",
+      "requests": 38,
+      "usd": 0.1678966
+    },
+    {
+      "at": "2026-12-11T19:46:41.455Z",
+      "model": "claude-haiku-5-5",
+      "part": "choice",
+      "requests": 30,
+      "usd": 0.007280459999999999
+    },
+    {
+      "at": "2026-12-12T03:42:11.640Z",
+      "model": "claude-haiku-5-5",
+      "part": "both",
+      "requests": 38,
+      "usd": 0.011436084999999999
+    }
+  ]
+}

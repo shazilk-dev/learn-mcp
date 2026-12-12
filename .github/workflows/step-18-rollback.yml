@@ -1,0 +1,50 @@
+# Step 18: roll production back to an earlier Worker version, in one click.
+# Actions tab -> "step-18 rollback" -> Run workflow -> paste the version id
+# (find it with `npm run versions` or in the dashboard under Deployments).
+# The `production` environment's required reviewer must approve it, like a deploy.
+# A rollback changes the code only: it never undoes a database change, which is why
+# migrations only ADD until every running version has stopped needing the old shape
+# (RELEASE.md). It is refused by Cloudflare if a Durable Object class changed between the
+# two versions.
+name: step-18 rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_id:
+        description: "The Worker version id to put back (100 percent of traffic)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    env:
+      CF_SEND_TELEMETRY: "false"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PRODUCTION_URL: https://learn-mcp-step-18.akn-shazil-3.workers.dev
+      VERSION_ID: ${{ inputs.version_id }}
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - name: Check the id is a version id (nothing else reaches the command)
+        run: |
+          case "$VERSION_ID" in *[!0-9a-f-]*|"") echo "Not a version id"; exit 1;; esac
+      - name: Put that version back at 100 percent
+        run: npx cf workers deployments create --mode production --worker learn-mcp-step-18 --strategy percentage --versions "[{\"version_id\":\"$VERSION_ID\",\"percentage\":100}]"
+      - name: Smoke test that exactly that version is live
+        run: npm run smoke -- --url "$PRODUCTION_URL" --env production --version "$VERSION_ID"

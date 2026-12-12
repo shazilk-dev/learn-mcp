@@ -1,0 +1,188 @@
+# CI/CD for step 18 (deploy and test). One workflow, four jobs:
+#
+#   test             EVERY push and pull request. No secrets. The step 17 checks plus the
+#                    tool-contract test (test/release.test.ts).
+#   eval-gate        push to main only. Asks the Claude API (Haiku, about 1 US cent) whether
+#                    the tools of THIS build still get chosen for the 30 prompts. Fewer than
+#                    28 right blocks the release.
+#   deploy-staging   after both: migrate staging's databases, `cf build` once, `cf deploy
+#                    --prebuilt`, smoke test, and the cross-tenant SQL suite against staging.
+#   (A commit message containing [skip deploy] runs only `test`: use it for notes and screenshots.)
+#   deploy-production  after staging, and only after a person approves it (the `production`
+#                    GitHub Environment has a required reviewer). Deploys the SAME code
+#                    (rebuilt in production mode), then smoke-tests it.
+#
+# Secrets live in GitHub Environments, never in the repo (see RELEASE.md):
+#   staging:    CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID, DATABASE_URL, DATABASE_URL_ENTERPRISE
+#               (the OWNER strings of the staging Neon branches, which hold only made-up data)
+#   production: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID  (NO database owner string: production
+#               migrations are run by a person, see RELEASE.md)
+#   repository: ANTHROPIC_API_KEY (used only by eval-gate)
+# The Worker's own secrets (BETTER_AUTH_SECRET, CONFIRM_STATE_SECRET) are set once per
+# environment with `cf workers secrets update`, and CI never sees them.
+name: step-18
+
+on: [push, pull_request]
+
+# One release at a time: a second push waits instead of racing the first.
+concurrency:
+  group: step-18-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    services:
+      postgres:
+        # Postgres 17 with the pgvector extension installed, like Neon.
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      # Two databases in the one container: the shared one and the "enterprise" one.
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/shared
+      DATABASE_URL_ENTERPRISE: postgres://postgres:postgres@localhost:5432/enterprise
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - name: Architecture check (the boundaries in ARCHITECTURE.md)
+        run: npm run check:architecture
+      - name: Security checks (no token passthrough, no HTML injection, no hard-coded secrets)
+        run: npm run check:security
+      - name: Widgets build and types (cf workers types + tsc)
+        run: npm run typecheck
+      - name: Unit and integration tests in the Workers runtime
+        run: npm run test:worker
+      - name: Create the two databases
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE shared"
+          PGPASSWORD=postgres psql -h localhost -U postgres -c "CREATE DATABASE enterprise"
+      - name: Migrate both databases
+        run: node scripts/migrate-all.ts # CI has no .dev.vars; the job env sets the database strings
+      - name: "SQL tests (real Postgres: row-level security, vectors, cross-tenant)"
+        run: npm run test:sql
+      - name: "End-to-end cross-tenant tests (the whole Worker against real Postgres)"
+        run: npm run test:e2e
+      - name: "Retrieval eval with the offline embedder (a floor: it must not get worse)"
+        run: npm run eval:retrieval -- --products --min-found 4 --min-abstain 2
+      - name: Retrieval eval with the recorded bge-m3 vectors (the real quality gate)
+        run: npm run eval:retrieval -- --embedder recorded --products
+
+  eval-gate:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip deploy]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - name: Tool-choice eval on this build's tools (blocks the release below 28 of 30)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVALS_BUDGET_USD: "0.05" # a hard cap for this one run
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "ANTHROPIC_API_KEY is not set, so the gate cannot run, and a gate that cannot run must not pass."; exit 1; fi
+          npm run evals:gate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: step-18-deploy-and-test/evals/results-*.md
+
+  deploy-staging:
+    needs: [test, eval-gate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip deploy]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    env:
+      CF_SEND_TELEMETRY: "false"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # The staging Neon branches (owner strings), for the migrations and the cross-tenant suite.
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      DATABASE_URL_ENTERPRISE: ${{ secrets.DATABASE_URL_ENTERPRISE }}
+      STAGING_URL: https://learn-mcp-step-18-staging.akn-shazil-4.workers.dev
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      # EXPAND first: migrations only add, so the version that is live now keeps working.
+      - name: Migrate the staging databases
+        run: node scripts/migrate-all.ts
+      - name: Build once, then check the deploy without uploading
+        run: |
+          npm run build:ci:staging   # builds the widgets first, then cf build --mode staging
+          npx cf deploy --prebuilt --mode staging --dry-run
+      - name: Deploy to staging
+        run: npx cf deploy --prebuilt --mode staging --no-provision --message "${{ github.sha }}"
+      - name: Smoke test staging
+        run: npm run smoke -- --url "$STAGING_URL" --env staging
+      - name: Cross-tenant suite against the staging databases
+        run: npm run test:sql
+
+  deploy-production:
+    needs: deploy-staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip deploy]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A person must approve this job: the `production` environment has a required reviewer.
+    environment: production
+    env:
+      CF_SEND_TELEMETRY: "false"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PRODUCTION_URL: https://learn-mcp-step-18.akn-shazil-3.workers.dev
+    defaults:
+      run:
+        working-directory: step-18-deploy-and-test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-18-deploy-and-test/package-lock.json
+      - run: npm ci
+      - name: Build once in production mode
+        run: |
+          npm run build:ci   # builds the widgets first, then cf build --mode production
+          npx cf deploy --prebuilt --mode production --dry-run
+      - name: Deploy to production
+        run: npx cf deploy --prebuilt --mode production --no-provision --message "${{ github.sha }}"
+      - name: Smoke test production
+        run: npm run smoke -- --url "$PRODUCTION_URL" --env production
