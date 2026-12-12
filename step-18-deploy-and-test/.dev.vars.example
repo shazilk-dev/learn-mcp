@@ -42,7 +42,7 @@ DATABASE_URL_ENTERPRISE=postgres://postgres:postgres@localhost:5432/enterprise
 # Step 18 adds a THIRD file for the staging branches (git-ignored, same shape as .env.production):
 #
 # 3. .env.staging  (read only by the *:staging scripts). The OWNER strings of the two
-#    step-18-staging Neon branches (their role passwords are different from production's):
+#    step-18-staging Neon branches (reset their role passwords in Neon, so they differ from production's):
 #
 #    DATABASE_URL=…
 #    DATABASE_URL_ENTERPRISE=…

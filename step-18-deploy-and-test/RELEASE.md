@@ -15,13 +15,13 @@ One file, `cloudflare.config.ts`, builds both. `cf deploy --mode staging` and `c
 | KV (settings cache) | its own namespace | its own namespace |
 | Queues, Workflow | `learn-mcp-step-18-staging-...` | `learn-mcp-step-18-...` |
 | Hyperdrive | 2 configs, caching off | 2 configs, caching off |
-| Neon | branch `step-18-staging` in each project, with its **own** role passwords | branch `step-18` in each project |
+| Neon | branch `step-18-staging` in each project (its own endpoint and data) | branch `step-18` in each project |
 | Worker secrets | its own `BETTER_AUTH_SECRET` and `CONFIRM_STATE_SECRET` | its own, different values |
 | Data | made-up only | made-up only (this is a bootcamp), treated as real |
 
 Why staging is a different **account**: a mistake or a leaked key there cannot reach production, and account 3 stays under the free plan's limit of 10 Hyperdrive configs.
 
-Why different secrets: Better Auth encrypts its signing keys with `BETTER_AUTH_SECRET`, so a token made in staging is worthless in production. I checked this on purpose in the cross-client plan (test X2 in `TEST-PLAN.md`).
+Why different secrets: Better Auth encrypts its signing keys with `BETTER_AUTH_SECRET`, so a token made in staging is worthless in production: the two servers sign with different keys and name different audiences. I have not tried it by hand (test X2 in `TEST-PLAN.md`).
 
 **Custom domain: not used.** I have no domain on Cloudflare and I will not buy one for the bootcamp. Production runs on its `workers.dev` address. To add a domain later: attach it to the production Worker in the dashboard, set `BETTER_AUTH_URL` to it in the `production` entry of `cloudflare.config.ts`, deploy, and have everyone reconnect. A token's audience is the server's address, so tokens made for the old address stop working (this is practice question 8).
 
@@ -33,7 +33,7 @@ push to main only:          test -> eval-gate -> deploy-staging -> [a person app
 ```
 
 1. **test** (no secrets): architecture check, security checks, typecheck, Worker tests (including the tool-contract test), SQL tests and end-to-end cross-tenant tests against a throwaway Postgres, and the retrieval evals.
-2. **eval-gate**: the Claude API (Haiku 5.5, about one US cent) is shown this build's tool definitions and 30 prompts. Fewer than **28** right tool choices blocks the release. CI cannot sign in as a person, so it reads `evals/tools.json`, which `test/release.test.ts` proves is exactly what the server offers. The full run against a live server (with sign-in and the live connector part) is done by hand before each production release: `npm run evals -- --url <server>`.
+2. **eval-gate**: the Claude API (Haiku 5.5, about one US cent) is shown this build's tool definitions and 30 prompts. Fewer than **28** right tool choices blocks the release. CI cannot sign in as a person, so it reads `evals/tools.json`, which `test/release.test.ts` proves is exactly what the server offers. The full run against a live server (with sign-in and the live connector part) is run by hand against staging before approving production: `npm run evals -- --url <staging server>`.
 3. **deploy-staging**: migrate the staging databases, `cf build --mode staging` once, `cf deploy --prebuilt --mode staging --no-provision`, then `npm run smoke` against staging and the **cross-tenant SQL suite against the staging Neon branches**.
 4. **deploy-production**: waits for approval (the `production` GitHub Environment has me as a required reviewer), builds in production mode, deploys with `--prebuilt`, and smoke-tests production.
 
