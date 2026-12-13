@@ -1,4 +1,4 @@
-import { describeDbError, ToolProblem, type Db, type Query } from "./db";
+import { describeDbError, ruleProblem, ToolProblem, type Db, type Query } from "./db";
 import type { TenantContext } from "./tenant";
 import { logLine, tagErrorType, tenantLabel } from "./observe";
 
@@ -27,12 +27,14 @@ export function toolHelpers(db: Db, who: TenantContext) {
       return await run();
     } catch (error) {
       if (error instanceof ToolProblem) return tagErrorType(toolError(error.message), "ToolProblem");
+      const rule = ruleProblem(error);
+      if (rule) return tagErrorType(toolError(rule.message), "ToolProblem");
       const kind = describeDbError(error);
       const message =
         unavailable ??
         (kind === "timeout"
-          ? "The sales database did not answer in time. It may be waking up. Try again in a few seconds."
-          : "The sales database could not answer right now. Please try again in a minute; if it keeps failing, tell the user the data service is unavailable.");
+          ? "The inventory database did not answer in time. It may be waking up. Try again in a few seconds."
+          : "The inventory database could not answer right now. Please try again in a minute; if it keeps failing, tell the user the data service is unavailable.");
       return tagErrorType(toolError(message), `db_${kind}`);
     }
   }

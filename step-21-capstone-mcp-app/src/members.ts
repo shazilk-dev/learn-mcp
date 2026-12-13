@@ -3,6 +3,10 @@ import { createAuth, organizationOptions } from "./auth";
 import { ToolProblem } from "./db";
 import { currentRole, toRole, type Role, type TenantContext } from "./tenant";
 
+// The roles an owner may give with an invitation. A new owner is never made
+// through a tool: that stays a deliberate step in the sign-in system.
+export type InviteRole = Exclude<Role, "owner">;
+
 // ---------------------------------------------------------------------------
 // PEOPLE AND COMPANIES (auth data in D1). Every statement filters on the
 // company, or on the user, from the tenant context; no function takes a company
@@ -40,7 +44,7 @@ export interface Removal {
 export interface Members {
   list(): Promise<Member[]>;
   myCompanies(): Promise<MyCompany[]>;
-  invite(email: string, role: Role): Promise<Invitation>;
+  invite(email: string, role: InviteRole): Promise<Invitation>;
   remove(email: string, confirm: boolean): Promise<Removal>;
 }
 
@@ -50,9 +54,9 @@ export function companyMembers(env: Env, who: TenantContext): Members {
   const db = env.AUTH_DB;
 
   // Checked again right before acting, not only when the request arrived.
-  async function mustBeAdmin(action: string) {
-    if ((await currentRole(db, who.userId, who.orgId)) !== "admin") {
-      throw new ToolProblem(`403 Forbidden: only company admins can ${action}. Ask an admin of your company.`);
+  async function mustBeOwner(action: string) {
+    if ((await currentRole(db, who.userId, who.orgId)) !== "owner") {
+      throw new ToolProblem(`403 Forbidden: only the shop owner can ${action}. Ask the owner.`);
     }
   }
 
@@ -84,7 +88,7 @@ export function companyMembers(env: Env, who: TenantContext): Members {
     },
 
     async invite(rawEmail, role) {
-      await mustBeAdmin("invite people");
+      await mustBeOwner("invite people");
       const email = rawEmail.trim().toLowerCase();
       const adapter = await plugin();
       if (await adapter.findMemberByEmail({ email, organizationId: who.orgId })) {
@@ -114,14 +118,14 @@ export function companyMembers(env: Env, who: TenantContext): Members {
     },
 
     async remove(rawEmail, confirm) {
-      await mustBeAdmin("remove people");
+      await mustBeOwner("remove people");
       const email = rawEmail.trim().toLowerCase();
       const target = await db
         .prepare(
-          'SELECT m.id AS memberId, m.userId AS userId FROM member m JOIN "user" u ON u.id = m.userId WHERE m.organizationId = ? AND lower(u.email) = ?',
+          'SELECT m.id AS memberId, m.userId AS userId, m.role AS role FROM member m JOIN "user" u ON u.id = m.userId WHERE m.organizationId = ? AND lower(u.email) = ?',
         )
         .bind(who.orgId, email)
-        .first<{ memberId: string; userId: string }>();
+        .first<{ memberId: string; userId: string; role: string }>();
       const open = await db
         .prepare("SELECT count(*) AS n FROM invitation WHERE organizationId = ? AND lower(email) = ? AND status = 'pending'")
         .bind(who.orgId, email)
@@ -131,18 +135,22 @@ export function companyMembers(env: Env, who: TenantContext): Members {
       // another company, so the answer reveals nothing about other companies.
       if (!target && !pendingInvitations) throw new ToolProblem(`No member or open invitation with the email ${email} in your company.`);
       if (target?.userId === who.userId) {
-        throw new ToolProblem("You cannot remove yourself. Another admin of your company has to do it.");
+        throw new ToolProblem("You cannot remove yourself.");
+      }
+      // A shop must always keep its owner, so no tool removes one.
+      if (target && toRole(target.role) === "owner") {
+        throw new ToolProblem(`${email} is an owner of this shop, and owners can't be removed with this tool.`);
       }
       const result = { email, wasMember: Boolean(target), pendingInvitations };
       if (!confirm) return { ...result, removed: false };
 
       if (target) {
-        // ONE statement that deletes only while the caller is still an admin.
-        // So if two admins remove each other at the same moment, one wins and
-        // the other changes nothing: a company can't end up with no admin.
+        // ONE statement that deletes only while the caller is still the owner
+        // and the target is still not an owner. So a role change in between
+        // (the target made owner, the caller demoted) changes nothing.
         const gone = await db
           .prepare(
-            "DELETE FROM member WHERE id = ?1 AND organizationId = ?2 AND EXISTS (SELECT 1 FROM member c WHERE c.userId = ?3 AND c.organizationId = ?2 AND instr(',' || c.role || ',', ',admin,') > 0)",
+            "DELETE FROM member WHERE id = ?1 AND organizationId = ?2 AND instr(',' || role || ',', ',owner,') = 0 AND EXISTS (SELECT 1 FROM member c WHERE c.userId = ?3 AND c.organizationId = ?2 AND instr(',' || c.role || ',', ',owner,') > 0)",
           )
           .bind(target.memberId, who.orgId, who.userId)
           .run();

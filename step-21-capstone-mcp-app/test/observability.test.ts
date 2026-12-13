@@ -76,7 +76,7 @@ describe("exactly one line per request", () => {
 
   it("records a database failure as an error, with its kind and not its message", async () => {
     fake.settings = () => {
-      throw Object.assign(new Error("Key (email)=(private@example.com) already exists"), { code: "23505" });
+      throw Object.assign(new Error("connection to private@example.com lost"), { code: "08006" });
     };
     await call(admin, "get_company_settings");
     expect(lines("tool_call")[0]).toMatchObject({ outcome: "error", errorType: "db_unavailable" });

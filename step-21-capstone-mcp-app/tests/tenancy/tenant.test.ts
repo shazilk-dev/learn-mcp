@@ -25,6 +25,8 @@ describe("who is calling", () => {
     expect(await currentRole(env.AUTH_DB, "", "")).toBeNull();
     expect(toRole("member")).toBe("member");
     expect(toRole("member,admin")).toBe("admin");
+    expect(toRole("owner")).toBe("owner");
+    expect(toRole("admin,owner")).toBe("owner");
     expect(toRole("administrator")).toBe("member");
   });
 });

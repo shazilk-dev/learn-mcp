@@ -17,6 +17,8 @@
 //   3. Only src/db.ts may talk to a connection directly (.query( on a client).
 import { beforeAll, describe, expect, it } from "vitest";
 import { fake } from "./fake-db";
+import { useFakeShop } from "./fake-shop";
+import { saidYes } from "./confirm-helper";
 import { TOUCHES_COMPANY_TABLE, outsideTransaction, queryProblems } from "./query-rules";
 import { signUpAndConnect } from "./oauth";
 import { fetchWorker } from "./worker";
@@ -52,22 +54,65 @@ async function request(method: string, params: Record<string, unknown>, name: st
       },
     }),
   });
-  await res.text();
+  const text = await res.text();
+  try {
+    return JSON.parse(text).result;
+  } catch {
+    return undefined;
+  }
 }
-const tool = (name: string, args: Record<string, unknown>) => request("tools/call", { name, arguments: args }, name);
+// Says yes to a confirmation, so the writing statements run too.
+const tool = (name: string, args: Record<string, unknown>) => saidYes((a) => request("tools/call", { name, arguments: a }, name), args);
 
-// Every tool that reaches the database, with every option. Phase 3 adds the
-// inventory tools (and Phase 5 the resources) here, with a fake that answers
-// just enough for each write to reach its INSERTs.
-const EVERY_CALL: Array<[string, Record<string, unknown>]> = [
+// Every tool that reaches the database, with its options, against a fake shop
+// (test/fake-shop.ts) that answers just enough for each write to reach its
+// INSERTs and UPDATEs. Phase 5 adds the resources.
+const OIL = [{ sku: "OIL-5L", qty: 2 }];
+const EVERY_CALL: Array<[string, Record<string, unknown>, string?]> = [
   ["get_company_settings", {}],
   ["update_company_settings", { low_stock_safety_days: 4 }],
+  ["show_stock", { filter: "low", supplier: "Al-Madina Traders" }],
+  ["find_products", { text: "oil", category: "Oil", include_inactive: true }],
+  ["get_product", { sku: "OIL-5L" }],
+  ["get_supplier_terms", {}],
+  ["get_supplier_terms", { supplier: "Al-Madina Traders" }],
+  ["suggest_reorder", { supplier: "Al-Madina Traders" }],
+  ["show_dashboard", {}],
+  ["whats_pending", {}],
+  ["list_purchase_orders", { status: "all", supplier: "Al-Madina Traders" }],
+  ["get_purchase_order", { po_number: "PO-0007" }],
+  ["add_to_order", { items: OIL }],
+  ["add_to_order", { items: OIL, supplier: "Al-Madina Traders" }],
+  ["update_order_line", { po_number: "PO-0007", sku: "OIL-5L", qty: 0 }, "draft"],
+  ["update_order_line", { po_number: "PO-0007", sku: "OIL-5L", qty: 3 }, "draft"],
+  ["submit_order", { po_number: "PO-0007" }, "draft"],
+  ["approve_order", { po_number: "PO-0007" }],
+  ["reject_order", { po_number: "PO-0007", reason: "Too much" }],
+  ["cancel_order", { po_number: "PO-0007", reason: "Not needed" }],
+  ["record_delivery", { po_number: "PO-0007", lines: [{ sku: "OIL-5L", received: 8, damaged: 1, short: 1 }] }, "approved"],
+  ["record_stock_out", { kind: "sale", lines: OIL }],
+  ["record_stock_count", { lines: [{ sku: "OIL-5L", counted: 100 }], note: "check" }],
+  ["save_product", { sku: "OIL-5L", reorder_point: 20, supplier: "Al-Madina Traders", unit_cost_rs: 2650, preferred: true }],
+  ["save_product", { sku: "GHEE-1", name: "Ghee", category: "Oil", unit: "piece" }],
+  ["save_supplier", { name: "Al-Madina Traders", lead_time_days: 3 }],
+  ["import_price_list", { supplier: "Al-Madina Traders", csv: "sku,unit_cost\nOIL-5L,2700\nRICE-25,9600", mode: "apply" }],
 ];
 
 describe("the query check", () => {
   it("every query that touches a company table filters on org_id = $1, and $1 is the caller's company", async () => {
     fake.reset();
-    for (const [name, args] of EVERY_CALL) await tool(name, args);
+    const failed: string[] = [];
+    for (const [name, args, status] of EVERY_CALL) {
+      useFakeShop({ status: status ?? "submitted" });
+      const r = (await tool(name, args)) as { isError?: boolean; content?: { text: string }[] } | undefined;
+      // Each call must really run (not stop at a validation error), or the check proves nothing.
+      if (!r || r.isError) failed.push(`${name}: ${r?.content?.[0]?.text ?? "no result"}`);
+    }
+    expect(failed).toEqual([]);
+    // Every write statement was reached at least once.
+    for (const write of ["INSERT INTO stock_movements", "INSERT INTO purchase_order_lines", "SET status = 'approved'", "INSERT INTO deliveries", "INSERT INTO reminders", "INSERT INTO price_list_imports", "INSERT INTO stock_counts", "INSERT INTO products", "UPDATE suppliers"]) {
+      expect(fake.calls.some((c) => c.text.includes(write)), write).toBe(true);
+    }
     const company = fake.calls.find((c) => c.text.includes("set_config("))?.params[0];
     expect(company).toBeTruthy();
     // Every statement except the transaction ones: the settings lookup touches

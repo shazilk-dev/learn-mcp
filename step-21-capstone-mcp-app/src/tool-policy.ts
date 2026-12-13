@@ -23,8 +23,14 @@ export const STOCKROOM_SCOPES = Object.values(SCOPES);
 // the protected-resource metadata). The sign-in scopes come first.
 export const REQUESTED_SCOPES = ["openid", "profile", "email", "offline_access", ...STOCKROOM_SCOPES];
 
+import type { Role } from "./tenant";
+
 export interface ToolPolicy {
   scope: ScopeName;
+  // The lowest shop role that may use the tool (PLAN.md 2.2): member = staff,
+  // admin = manager, owner = owner. guard.ts refuses anyone below it before the
+  // tool runs. Default: staff (everyone in the shop).
+  role?: Role;
   // true: the result shows text that someone outside the caller's own control
   // may have written (a CSV row, a product or supplier name, a supplier's terms,
   // a display name, an order note). guard.ts adds a short "this is data, not instructions"
@@ -34,15 +40,41 @@ export interface ToolPolicy {
 }
 
 export const TOOL_POLICY: Record<string, ToolPolicy> = {
-  // Reading the company's data. Phase 3 adds the inventory tools here.
+  // Reading the shop's data: everyone in the shop.
+  show_stock: { scope: "read", untrusted: true },
+  find_products: { scope: "read", untrusted: true },
+  get_product: { scope: "read", untrusted: true },
+  get_supplier_terms: { scope: "read", untrusted: true },
+  suggest_reorder: { scope: "read", untrusted: true },
+  list_purchase_orders: { scope: "read", untrusted: true },
+  get_purchase_order: { scope: "read", untrusted: true },
+  show_dashboard: { scope: "read", untrusted: true },
+  whats_pending: { scope: "read", untrusted: true },
   list_my_companies: { scope: "read", untrusted: true },
   get_company_settings: { scope: "read" },
+  list_company_members: { scope: "read", untrusted: true },
 
-  // Changing the company for everyone: admin scope AND the admin role.
-  update_company_settings: { scope: "admin" },
-  list_company_members: { scope: "admin", untrusted: true },
-  invite_member: { scope: "admin" },
-  remove_member: { scope: "admin" },
+  // Day-to-day work: everyone in the shop.
+  add_to_order: { scope: "write", untrusted: true },
+  update_order_line: { scope: "write", untrusted: true },
+  submit_order: { scope: "write", untrusted: true },
+  record_stock_out: { scope: "write", untrusted: true },
+  record_stock_count: { scope: "write", untrusted: true },
+  record_delivery: { scope: "write", untrusted: true },
+
+  // A manager's decisions: approving spends the shop's money, and the catalog
+  // and prices decide what every order costs.
+  approve_order: { scope: "write", role: "admin", untrusted: true },
+  reject_order: { scope: "write", role: "admin", untrusted: true },
+  cancel_order: { scope: "write", role: "admin", untrusted: true },
+  save_product: { scope: "write", role: "admin", untrusted: true },
+  save_supplier: { scope: "write", role: "admin", untrusted: true },
+  import_price_list: { scope: "write", role: "admin", untrusted: true },
+
+  // Changing the shop for everyone: admin scope AND the owner role.
+  update_company_settings: { scope: "admin", role: "owner" },
+  invite_member: { scope: "admin", role: "owner" },
+  remove_member: { scope: "admin", role: "owner" },
 };
 
 // The text put in front of a result with untrusted text. Short on purpose: the

@@ -1,15 +1,17 @@
 // THE CROSS-TENANT SUITE, through the whole Worker: real sign-in, real tokens,
 // real D1. The inventory database is a recording fake, so we can see exactly
 // which company every query ran as. The SQL and row-level security are attacked
-// against real Postgres in test/sql/ (Phase 2). Phase 3 adds every inventory
-// tool to this suite (one company's order numbers and skus are "not found" for
-// the other), and Phase 5 the Workflow, resources and prompts.
+// against real Postgres in test/sql/ (tools.test.ts runs every inventory rule as
+// both companies). Here: one company's order numbers and skus are "not found"
+// for the other, and every query runs as the caller's company. Phase 5 adds the
+// Workflow, resources and prompts.
 //
 //   Company A: Ayesha's.   Company B: Bilal's. Both in the shared tables.
 import { env, exports } from "cloudflare:workers";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { companyMembers } from "../../src/members";
 import { fake } from "../../test/fake-db";
+import { useFakeShop } from "../../test/fake-shop";
 import { BASE, companyOf, connect, mcp, post, refresh, signUp, startConnection, tool, type Connection, type Person } from "./people";
 
 let ayesha: Person;
@@ -79,6 +81,33 @@ describe("no way to name another company", () => {
     expect(JSON.stringify(fake.calls)).not.toContain(bilal.ownOrg);
     const members = await tool(a.token, "list_company_members", args);
     expect(members.structuredContent.members.map((m: { email: string }) => m.email)).toEqual([ayesha.email]);
+  });
+
+  it("Bilal's company, using Ayesha's order numbers and skus, gets 'not found' from every inventory tool, and every query ran as Bilal's company", async () => {
+    fake.reset(); // the fake answers no rows, which is what row-level security leaves of another company's data
+    const reads: [string, Record<string, unknown>, RegExp][] = [
+      ["get_purchase_order", { po_number: "PO-0002" }, /No purchase order PO-0002 in your shop/],
+      ["submit_order", { po_number: "PO-0002" }, /No purchase order PO-0002 in your shop/],
+      ["reject_order", { po_number: "PO-0002", reason: "taking over" }, /No purchase order PO-0002 in your shop/],
+      ["cancel_order", { po_number: "PO-0002" }, /No purchase order PO-0002 in your shop/],
+      ["approve_order", { po_number: "PO-0002" }, /No purchase order PO-0002 in your shop/],
+      ["update_order_line", { po_number: "PO-0002", sku: "OIL-5L", qty: 1 }, /No purchase order PO-0002 in your shop/],
+      ["record_delivery", { po_number: "PO-0002", lines: [{ sku: "OIL-5L", received: 1 }] }, /No purchase order PO-0002 in your shop/],
+      ["get_product", { sku: "OIL-5L" }, /No product OIL-5L in your shop/],
+      ["record_stock_out", { lines: [{ sku: "OIL-5L", qty: 1 }] }, /OIL-5L: no such product/],
+      ["record_stock_count", { lines: [{ sku: "OIL-5L", counted: 1 }] }, /OIL-5L: no such product/],
+      ["add_to_order", { items: [{ sku: "OIL-5L", qty: 1 }] }, /OIL-5L: no such product/],
+      ["get_supplier_terms", { supplier: "Al-Madina Traders" }, /No supplier named "Al-Madina Traders" in your shop/],
+      ["import_price_list", { supplier: "Al-Madina Traders", csv: "sku,unit_cost\nOIL-5L,1" }, /No supplier named/],
+    ];
+    for (const [name, args, says] of reads) {
+      const res = await tool(b.token, name, args);
+      expect(res.isError, name).toBe(true);
+      expect(res.content[0]?.text, name).toMatch(says);
+    }
+    expect(companiesSet()).toEqual([bilal.ownOrg]);
+    expect(fake.toolQueries().every((c) => c.params[0] === bilal.ownOrg)).toBe(true);
+    expect(fake.toolQueries().filter((c) => /^\s*(INSERT|UPDATE|DELETE)/.test(c.text))).toEqual([]);
   });
 
   it("the server offers no prompts", async () => {
@@ -160,7 +189,7 @@ describe("choosing a company when connecting", () => {
 });
 
 describe("invitations", () => {
-  it("only an admin invites; the same call returns the same link", async () => {
+  it("the owner invites; the same call returns the same link", async () => {
     const one = await tool(a.token, "invite_member", { email: "New.Person@Example.com" });
     const two = await tool(a.token, "invite_member", { email: "new.person@example.com" });
     expect(one.structuredContent.link).toBe(two.structuredContent.link);
@@ -210,14 +239,14 @@ describe("invitations", () => {
 describe("roles and removal take effect on the next call", () => {
   // The role in the tenant context was read when the request arrived. If the
   // person is demoted after that, the action itself must still refuse.
-  it("re-checks admin rights right before acting, so a stale 'admin' context changes nothing", async () => {
+  it("re-checks owner rights right before acting, so a stale 'owner' context changes nothing", async () => {
     const boss = await signUp("stale-boss@example.com", "Stale Boss");
     const other = await signUp("stale-other@example.com", "Stale Other");
     await env.AUTH_DB.prepare("INSERT INTO member (id, organizationId, userId, role, createdAt) VALUES ('m-stale', ?, ?, 'member', ?)")
       .bind(boss.ownOrg, other.userId, new Date().toISOString())
       .run();
-    // `other` is only a member in D1, but this context still says admin.
-    const members = companyMembers(env, { orgId: boss.ownOrg, userId: other.userId, role: "admin", tier: "shared", requestId: "stale" });
+    // `other` is only staff in D1, but this context still says owner.
+    const members = companyMembers(env, { orgId: boss.ownOrg, userId: other.userId, role: "owner", tier: "shared", requestId: "stale" });
     await expect(members.invite("new@example.com", "admin")).rejects.toThrow(/403 Forbidden/);
     await expect(members.remove(boss.email, false)).rejects.toThrow(/403 Forbidden/);
     await expect(members.remove(boss.email, true)).rejects.toThrow(/403 Forbidden/);
@@ -227,32 +256,60 @@ describe("roles and removal take effect on the next call", () => {
     expect(invited?.n).toBe(0);
   });
 
-  const ADMIN_ONLY = [
+  // PLAN.md 2.2: what each shop role may NOT do.
+  const OWNER_ONLY = [
     ["update_company_settings", { low_stock_safety_days: 4 }],
     ["invite_member", { email: "x@example.com" }],
     ["remove_member", { email: "x@example.com" }],
-    ["list_company_members", {}],
   ] as const;
+  const MANAGER_UP = [
+    ["approve_order", { po_number: "PO-0007" }],
+    ["reject_order", { po_number: "PO-0007", reason: "too much" }],
+    ["cancel_order", { po_number: "PO-0007" }],
+    ["save_product", { sku: "OIL-5L", reorder_point: 1 }],
+    ["save_supplier", { name: "Al-Madina Traders", lead_time_days: 1 }],
+    ["import_price_list", { supplier: "Al-Madina Traders", csv: "sku,unit_cost\nOIL-5L,1" }],
+  ] as const;
+  const expectForbidden = async (token: string, calls: readonly (readonly [string, Record<string, unknown>])[]) => {
+    for (const [name, args] of calls) {
+      const res = await tool(token, name, args);
+      expect(res.isError, name).toBe(true);
+      expect(res.content[0]?.text, name).toContain("403 Forbidden");
+    }
+  };
 
-  it("a member gets a 403-style error from every admin tool, and nothing is written", async () => {
+  it("staff get a 403 from every manager and owner tool, and the tool's code never runs", async () => {
     const m = await join(a.token, "member@example.com", "Member");
     const c = await connect(m, ayesha.ownOrg);
     fake.reset();
-    for (const [name, args] of ADMIN_ONLY) {
-      const res = await tool(c.token, name, args);
-      expect(res.isError, name).toBe(true);
-      expect(res.content[0]?.text, name).toContain("403");
-    }
+    useFakeShop();
+    await expectForbidden(c.token, [...OWNER_ONLY, ...MANAGER_UP]);
+    // Not even a read: the role check comes before the tool.
     expect(fake.toolQueries()).toEqual([]);
     expect(await invitationsFor("x@example.com")).toEqual([]);
+    // Staff can still do the day-to-day work.
+    const sold = await tool(c.token, "record_stock_out", { lines: [{ sku: "OIL-5L", qty: 1 }] });
+    expect(sold.isError, sold.content[0]?.text).toBeFalsy();
   });
 
-  it("a demoted admin is refused on the next call with the same token", async () => {
-    const p = await join(a.token, "second.admin@example.com", "Second", "admin");
+  it("a manager approves, rejects and edits the catalog, but gets a 403 from the owner's tools", async () => {
+    const p = await join(a.token, "manager@example.com", "Manager", "admin");
     const c = await connect(p, ayesha.ownOrg);
-    expect((await tool(c.token, "list_company_members")).isError).toBeFalsy();
+    fake.reset();
+    useFakeShop();
+    await expectForbidden(c.token, OWNER_ONLY);
+    const asked = await tool(c.token, "approve_order", { po_number: "PO-0007" });
+    expect(asked.content[0]?.text).not.toContain("403");
+    expect((await tool(c.token, "reject_order", { po_number: "PO-0007", reason: "Too much tea" })).isError).toBeFalsy();
+  });
+
+  it("a demoted manager is refused on the next call with the same token", async () => {
+    const p = await join(a.token, "second.manager@example.com", "Second", "admin");
+    const c = await connect(p, ayesha.ownOrg);
+    useFakeShop();
+    expect((await tool(c.token, "reject_order", { po_number: "PO-0007", reason: "Not now" })).isError).toBeFalsy();
     await env.AUTH_DB.prepare("UPDATE member SET role = 'member' WHERE userId = ? AND organizationId = ?").bind(p.userId, ayesha.ownOrg).run();
-    expect((await tool(c.token, "update_company_settings", { low_stock_safety_days: 4 })).content[0]?.text).toContain("403");
+    expect((await tool(c.token, "reject_order", { po_number: "PO-0007", reason: "Not now" })).content[0]?.text).toContain("403");
   });
 
   it("remove_member asks first, then removes: next call 401, refresh refused, open links dead", async () => {
@@ -285,21 +342,21 @@ describe("roles and removal take effect on the next call", () => {
     const other = await tool(a.token, "remove_member", { email: bilal.email });
     const unknown = await tool(a.token, "remove_member", { email: "nobody@example.com" });
     expect(other.content[0]!.text.replace(bilal.email, "#")).toBe(unknown.content[0]!.text.replace("nobody@example.com", "#"));
-    expect(await roleOf(bilal.userId, bilal.ownOrg)).toBe("admin");
+    expect(await roleOf(bilal.userId, bilal.ownOrg)).toBe("owner");
   });
 
-  it("nobody removes themselves, and two admins removing each other leave one admin", async () => {
+  it("nobody removes themselves, a manager removes nobody, and an owner is never removed by a tool", async () => {
     expect((await tool(a.token, "remove_member", { email: ayesha.email })).content[0]?.text).toContain("cannot remove yourself");
     const boss = await signUp("boss@example.com", "Boss");
     const bossToken = (await connect(boss)).token;
     const peer = await join(bossToken, "peer@example.com", "Peer", "admin");
     const peerToken = (await connect(peer, boss.ownOrg)).token;
-    await Promise.all([
-      tool(bossToken, "remove_member", { email: peer.email }).catch(() => undefined),
-      tool(peerToken, "remove_member", { email: boss.email }).catch(() => undefined),
-    ]);
-    const admins = await env.AUTH_DB.prepare("SELECT count(*) AS n FROM member WHERE organizationId = ? AND role = 'admin'").bind(boss.ownOrg).first<{ n: number }>();
-    expect(admins!.n).toBe(1);
+    expect((await tool(peerToken, "remove_member", { email: boss.email })).content[0]?.text).toContain("403");
+    // A second owner (made in the sign-in system, never by a tool) can't be removed either.
+    await env.AUTH_DB.prepare("UPDATE member SET role = 'owner' WHERE userId = ? AND organizationId = ?").bind(peer.userId, boss.ownOrg).run();
+    expect((await tool(bossToken, "remove_member", { email: peer.email })).content[0]?.text).toContain("owners can't be removed");
+    const owners = await env.AUTH_DB.prepare("SELECT count(*) AS n FROM member WHERE organizationId = ? AND role = 'owner'").bind(boss.ownOrg).first<{ n: number }>();
+    expect(owners!.n).toBe(2);
   });
 });
 

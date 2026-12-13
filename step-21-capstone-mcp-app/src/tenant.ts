@@ -4,7 +4,12 @@
 // argument, because a model (or an attacker writing text the model reads) could
 // put someone else's id there.
 
-export type Role = "member" | "admin";
+// The three shop roles (PLAN.md 2.2), as Better Auth's organization plugin
+// names them:
+//   member = staff    (see stock and orders, add to orders, record sales, deliveries, counts)
+//   admin  = manager  (staff rights + approve up to the approval limit, cancel, edit catalog)
+//   owner  = owner    (everything, including approving above the limit, settings and people)
+export type Role = "member" | "admin" | "owner";
 // Stockroom Inventory keeps every company in shared tables with row-level
 // security (no dedicated databases: see PLAN.md 2.2).
 export type Tier = "shared";
@@ -17,8 +22,21 @@ export interface TenantContext {
   requestId: string; // to follow one request through logs and later background work
 }
 
-// A company can have several roles in one text, e.g. "admin,member".
-export const toRole = (stored: string): Role => (stored.split(",").includes("admin") ? "admin" : "member");
+// A company can have several roles in one text, e.g. "admin,member": the
+// strongest one counts. Anything unknown counts as staff (fails closed).
+export function toRole(stored: string): Role {
+  const roles = stored.split(",").map((r) => r.trim());
+  if (roles.includes("owner")) return "owner";
+  if (roles.includes("admin")) return "admin";
+  return "member";
+}
+
+// Roles in order of rights, so "at least a manager" is one comparison.
+const RANK: Record<Role, number> = { member: 0, admin: 1, owner: 2 };
+export const hasRole = (who: Pick<TenantContext, "role">, atLeast: Role): boolean => RANK[who.role] >= RANK[atLeast];
+
+// How the shop says it (in tool answers and errors).
+export const ROLE_NAME: Record<Role, string> = { member: "staff", admin: "manager", owner: "owner" };
 
 // The membership as it is in the database RIGHT NOW. null = not a member (any
 // more). Reading it on every request means a removal or a demotion takes effect

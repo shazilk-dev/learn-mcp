@@ -243,17 +243,30 @@ What changed from the plan, and why:
 Commit: `db/`, `scripts/`, `test/sql/`, plus `src/settings.ts`, `src/company-tools.ts`, `test/fake-db.ts`, `test/mcp.test.ts`, `test/query-check.test.ts`, `test/security.test.ts`, `tests/tenancy/worker.test.ts`, `evals/tools.json`, `package.json`, `.dev.vars.example`, `PLAN.md` · message `step-21: inventory schema, row-level security and seed data [skip deploy]`
 
 ### Phase 3: Core tools
-Status: `not started`
+Status: `done` (2026-12-13)
 
-- [ ] Tools in 2.4 with schemas, annotations, role checks, audit rows and recoverable errors.
-- [ ] Batch tools (`record_stock_out`, `record_stock_count`, `record_delivery`, `add_to_order`) take many items in one call, all or nothing, listing every bad line.
-- [ ] Confirmations (elicitation form mode, sealed `requestState` bound to company, user, tool, arguments and expiry; two-call fallback) for approve, cancel, large count differences, and applying an import.
-- [ ] Worker tests per tool, including: staff cannot approve; manager cannot approve above the limit; many sales in one message; stock never below zero; a short delivery creates a shortage claim.
-- [ ] Cross-tenant suite: every tool, called by Karachi Kiryana with Noor Traders' order numbers and skus, gets "not found" and changes nothing; `tools/list` has no company or user id field.
+- [x] Tools in 2.4 with schemas, annotations, role checks, audit rows and recoverable errors.
+- [x] Batch tools (`record_stock_out`, `record_stock_count`, `record_delivery`, `add_to_order`) take many items in one call, all or nothing, listing every bad line.
+- [x] Confirmations (elicitation form mode, sealed `requestState` bound to company, user, tool, arguments and expiry; two-call fallback) for approve, cancel, large count differences, and applying an import.
+- [x] Worker tests per tool, including: staff cannot approve; manager cannot approve above the limit; many sales in one message; stock never below zero; a short delivery creates a shortage claim.
+- [x] Cross-tenant suite: every tool, called by Karachi Kiryana with Noor Traders' order numbers and skus, gets "not found" and changes nothing; `tools/list` has no company or user id field.
 
 Done when: typecheck, worker tests, cross-tenant suite, architecture and security checks are green.
 My manual steps: none.
-Commit: `src/`, `test/`, `tests/` · message `step-21: core inventory and purchase-order tools [skip deploy]`
+
+Result 2026-12-13: 27 tools (21 inventory + 6 company). `typecheck` passes; `test:worker` 125 tests in 10 files; `test:sql` 135 tests in 6 files (29 new in `test/sql/tools.test.ts`, local Postgres 17 container `s21-pg`); `check:architecture` and `check:security` pass. No cloud resource touched.
+- **Shape:** the rules and SQL live in plain modules that take a `query` function (`stock.ts`, `purchasing.ts`, `catalog.ts`, `insights.ts`, plus `inputs.ts`, `money.ts`, `whatsapp.ts`); the tools' contract (names, descriptions, schemas, annotations, text) is in `stock-tools.ts`, `order-tools.ts`, `catalog-tools.ts`. So the SQL tests run the exact functions the tools call, as `app_connector`, through the real `forTenant`.
+- **Roles:** three shop roles now. The creator of a company is its `owner` (was `admin` in step 20); `admin` = manager, `member` = staff. `tool-policy.ts` names the lowest role for every tool next to its scope, and `guard.ts` refuses anyone below it with a 403 before the tool's code runs. Owner only: settings, invite, remove (no tool makes or removes an owner). `list_company_members` is now for everyone.
+- **Tests:** `test/sql/tools.test.ts` proves every rule on a real database (statuses, all or nothing with every bad line listed, the approval limit, the wa.me link encoding, the shortage claim date, price-list rows, the reorder quantities, the dashboard sums), the cross-tenant suite (Karachi uses Noor's skus, PO numbers and supplier names in every function: "not found", Noor's data unchanged), and two real connections adding to the same supplier's draft at once (one draft). The Worker tests use a small fake shop (`test/fake-shop.ts`) so the query check now runs all 27 tools to their writes and proves every statement filters on the caller's company.
+
+What changed from the plan, and why:
+- **Found by the price-list test:** an unquoted `Rs 2,550` splits into two cells; with a `pack_size` column it read as price Rs 2 and a pack of 550. Now a row wider than the header is refused, and so is a price below half or above double the current one ("change it with save_product").
+- **Found by the confirmation test:** `approve_order` and `cancel_order` returned the order's `status` next to the confirmation's `status`, so a real approval failed output validation. The order's field is now `order_status` in every order result.
+- **Found by the SQL test:** `list_purchase_orders` grouped by `po.id` only (the key is `(org_id, id)`), which Postgres refused.
+- `whats_pending` reads the orders themselves (submitted, due, late) plus open shortage claims, not only `reminders`, so it is useful before the Phase 5 Workflow writes any reminder.
+- A database rule violation (stock below zero in a race, order changed meanwhile, a duplicate) now becomes a clear "Not saved" message (`ruleProblem` in `db.ts`) instead of "database unavailable". The observability test that faked an outage with a unique-key code now uses a connection-failure code.
+- `submit_order` and `cancel_order` mark where Phase 5 starts and stops the Workflow.
+Commit: `src/`, `test/`, `tests/`, `evals/tools.json`, `PLAN.md` · message `step-21: core inventory and purchase-order tools [skip deploy]`
 
 ### Phase 4: Widgets
 Status: `not started`
@@ -435,7 +448,8 @@ Core rows: remote server and tools (3) · sign-in, many companies (1, 2, 7) · t
 
 - **2026-12-13** I read the Learn first lessons (Phase 0 done). Defence videos deferred (Phase 0b). Phase 1 done: step 20 copied, renamed, sales/billing/KV/DO/Queue code removed, shared tier only, tests adapted; typecheck, 116 worker tests, check:architecture and check:security green. No cloud resources touched.
 - **2026-12-13** Phase 1 committed (1c00c18). Phase 2 done: 6 migrations, seed for both demo companies, 106 SQL tests green in a local Postgres 17 container. The concurrency test found a deadlock (fixed with `FOR NO KEY UPDATE`); the role test found the per-schema default-privileges revoke did nothing (fixed with the global form). Settings fields replaced (approval limit, time zone, safety days). No cloud resources touched.
+- **2026-12-13** Phase 2 committed (fd2dc67). Phase 3 done: 21 inventory tools in store modules plus tool files; three shop roles (owner/manager/staff) enforced from tool-policy in guard.ts; 125 Worker tests, 135 SQL tests (29 new tool tests incl. cross-tenant and a two-connection draft race), architecture and security checks green. Tests found 3 bugs (price list "Rs 2,550" split, order status vs confirmation status clash, GROUP BY on a composite key), all fixed. No cloud resources touched.
 
 ---
 
-**Next action:** Me: review and commit Phase 2 in GitHub Desktop (files and message in the Phase 2 section). Then say "start Phase 3" (core inventory and purchase-order tools). Docker Desktop with container `s21-pg` is needed for `npm run test:sql`.
+**Next action:** Me: review and commit Phase 3 in GitHub Desktop (files and message in the Phase 3 section). Then say "start Phase 4" (the four widgets). Docker Desktop with container `s21-pg` is needed for `npm run test:sql`.

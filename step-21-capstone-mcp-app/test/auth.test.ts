@@ -106,17 +106,17 @@ describe("each company sees only its own data", () => {
 });
 
 describe("roles", () => {
-  it("lets an admin list the members of their own company only", async () => {
+  it("lets the owner list the members of their own company only", async () => {
     const res = await tool(alice.token, "list_company_members");
     expect(res.isError).toBeFalsy();
     const emails = res.structuredContent.members.map((m: { email: string }) => m.email);
     expect(emails).toEqual(["alice@example.com"]);
   });
 
-  it("refuses a plain member with a 403-style error", async () => {
-    // Demote Bob to a plain member directly in the database, as an admin would.
+  it("refuses a plain member (staff) an owner-only tool with a 403-style error", async () => {
+    // Demote Bob to staff directly in the database, as the owner would.
     await env.AUTH_DB.prepare('UPDATE member SET role = ? WHERE userId = (SELECT id FROM "user" WHERE email = ?)').bind("member", "bob@example.com").run();
-    const res = await tool(bob.token, "list_company_members");
+    const res = await tool(bob.token, "invite_member", { email: "someone@example.com" });
     expect(res.isError).toBe(true);
     expect(res.content[0].text).toContain("403");
   });

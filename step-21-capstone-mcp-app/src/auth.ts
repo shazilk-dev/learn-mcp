@@ -7,11 +7,12 @@ import { cimd } from "@better-auth/cimd";
 import { fetchClientMetadataDocument } from "./cimd-fetch";
 import { REQUESTED_SCOPES } from "./tool-policy";
 
-// Companies and roles. The creator of a company becomes its admin.
+// Companies and roles. The creator of a company becomes its OWNER (step 21:
+// the shop has three roles, owner, manager = admin and staff = member).
 // Invitations are accepted with the secret link (there is no email sender, so
 // emails are not verified; see TENANCY.md, section 6). Also used by members.ts.
 export const organizationOptions = {
-  creatorRole: "admin",
+  creatorRole: "owner",
   roles: undefined,
   invitationExpiresIn: 60 * 60 * 48,
   requireEmailVerificationOnInvitation: false,
@@ -53,7 +54,7 @@ export function createAuth(env: Env) {
       user: {
         create: {
           // First sign-in: give the new user a personal company where they are
-          // the admin. (README: "a first sign-in creates a personal company".)
+          // the owner. (README: "a first sign-in creates a personal company".)
           after: async (user) => {
             await auth.api.createOrganization({
               body: {

@@ -10,20 +10,18 @@ import { isTimeZone, MAX_APPROVAL_LIMIT_RS } from "./settings";
 // Step 07's company tools. None of them takes a company id or a user id: the
 // company is the one the token speaks for, and people are named by email.
 
-const role = z.enum(["member", "admin"]);
+// The shop's roles as Better Auth stores them: member = staff, admin = manager,
+// owner = owner. Invitations can make staff or managers only.
+const role = z.enum(["member", "admin", "owner"]);
+const inviteRole = z.enum(["member", "admin"]);
 const email = z.email().max(254).describe("The person's email address.");
 
 export function registerCompanyTools(server: McpServer, db: Db, who: TenantContext, services: Services, helpers: ToolHelpers): void {
-  const { asCompany, guarded, toolError, logger } = helpers;
+  const { asCompany, guarded } = helpers;
   const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
-
-  // The role was read from the database for THIS request (see index.ts). The
-  // member changes check it once more right before writing (members.ts).
-  const refuseMember = (tool: string, action: string) => {
-    if (who.role === "admin") return undefined;
-    logger(tool)("forbidden");
-    return toolError(`403 Forbidden: only company admins can ${action}. Ask an admin of your company.`);
-  };
+  // Who may call each tool is in src/tool-policy.ts (guard.ts refuses anyone
+  // below the tool's role before this code runs). `who` stays for the types.
+  void who;
 
   const PEOPLE_DOWN = "The company's member list could not be reached right now. Please try again in a minute.";
 
@@ -86,9 +84,9 @@ export function registerCompanyTools(server: McpServer, db: Db, who: TenantConte
     {
       title: "Change company settings",
       description:
-        "Admin only. Changes settings of the signed-in user's company for everyone in it. Give only the fields to change; " +
+        "Owner only. Changes settings of the signed-in user's company for everyone in it. Give only the fields to change; " +
         "the others stay as they are. Amounts are whole rupees. " +
-        "It ALWAYS asks the user to confirm first (a form, or a confirmation_token plus the word to type; the USER types it, never you). Members get a 403 error.",
+        "It ALWAYS asks the user to confirm first (a form, or a confirmation_token plus the word to type; the USER types it, never you). Staff and managers get a 403 error.",
       inputSchema: z
         .object({
           approval_limit_rs: z.number().int().min(0).max(MAX_APPROVAL_LIMIT_RS).optional().describe("Orders above this total in whole rupees need the owner. Example: 150000."),
@@ -102,7 +100,6 @@ export function registerCompanyTools(server: McpServer, db: Db, who: TenantConte
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async (args, ctx) =>
-      refuseMember("update_company_settings", "change company settings") ??
       guarded("update_company_settings", "The settings could not be saved right now. Check get_company_settings, then try again.", async () => {
         const { confirmation_token: _t, confirm_text: _c, ...change } = args;
         const changes = Object.entries(change).filter(([, v]) => v !== undefined).map(([k, v]) => `${k} = ${v}`).join(", ");
@@ -118,8 +115,8 @@ export function registerCompanyTools(server: McpServer, db: Db, who: TenantConte
     {
       title: "List company members",
       description:
-        "Admin only. Lists the people in the caller's own company with their role (admin or member). " +
-        "Use it when an admin asks who has access. Members get a 403 error.",
+        "Lists the people in the caller's own shop with their role: owner, admin (= manager) or member (= staff). " +
+        "Use it when someone asks who works here, who can approve orders, or who has access.",
       inputSchema: z.object({}),
       outputSchema: z.object({
         members: z.array(z.object({ userId: z.string(), name: z.string(), email: z.string(), role: z.string() })),
@@ -127,7 +124,6 @@ export function registerCompanyTools(server: McpServer, db: Db, who: TenantConte
       annotations: readOnly,
     },
     async () =>
-      refuseMember("list_company_members", "list members") ??
       guarded("list_company_members", PEOPLE_DOWN, async () => {
         const members = await services.members.list();
         return {
@@ -142,16 +138,15 @@ export function registerCompanyTools(server: McpServer, db: Db, who: TenantConte
     {
       title: "Invite someone to the company",
       description:
-        "Admin only. Creates an invitation for one email address to join the caller's company as member or admin, and returns " +
+        "Owner only. Creates an invitation for one email address to join the caller's shop as member (staff) or admin (manager), and returns " +
         "a private link that works once and expires after 48 hours. No email is sent: tell the user to send the link to that " +
         "person privately, because anyone who has it and registers that email can join. Calling it again for the same email and " +
-        "role returns the same link. Confirm the email and role with the user first. Members get a 403 error.",
-      inputSchema: z.object({ email, role: role.default("member").describe("member (default) or admin.") }),
-      outputSchema: z.object({ email: z.string(), role, link: z.string(), expires_at: z.string() }),
+        "role returns the same link. Confirm the email and role with the user first. Staff and managers get a 403 error.",
+      inputSchema: z.object({ email, role: inviteRole.default("member").describe("member (staff, the default) or admin (manager: may approve orders up to the approval limit).") }),
+      outputSchema: z.object({ email: z.string(), role: inviteRole, link: z.string(), expires_at: z.string() }),
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async (args) =>
-      refuseMember("invite_member", "invite people") ??
       guarded("invite_member", "The invitation could not be created right now. Please try again in a minute.", async () => {
         const invitation = await services.members.invite(args.email, args.role);
         const text =
@@ -166,10 +161,10 @@ export function registerCompanyTools(server: McpServer, db: Db, who: TenantConte
     {
       title: "Remove someone from the company",
       description:
-        "Admin only. Removes the person with this email from the caller's company and cancels their open invitations. " +
+        "Owner only. Removes the person with this email from the caller's shop and cancels their open invitations. " +
         "Their access ends on their next call. It ALWAYS asks the user to confirm first: the first call changes nothing and either shows the user a form " +
         "or returns a confirmation_token and the word to type; relay the summary, let the USER type the word, and never confirm for them. " +
-        "You cannot remove yourself. Members get a 403 error.",
+        "You cannot remove yourself or an owner. Staff and managers get a 403 error.",
       inputSchema: z.object({ email, ...confirmationInput }),
       outputSchema: z.object({
         email: z.string().optional(),
@@ -181,7 +176,6 @@ export function registerCompanyTools(server: McpServer, db: Db, who: TenantConte
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },
     async (args, ctx) =>
-      refuseMember("remove_member", "remove people") ??
       guarded("remove_member", "The removal could not be finished right now. Check list_company_members, then try again.", async () => {
         // A look first (changes nothing), so the person is asked about the real target.
         const preview = await services.members.remove(args.email, false);

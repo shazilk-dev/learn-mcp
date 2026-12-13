@@ -59,14 +59,21 @@ const callTool = (id: number, name: string, args: Record<string, unknown>) =>
 
 beforeEach(() => fake.reset());
 
-// Phase 1 keeps only step 7's company tools. Phase 3 adds the inventory tools to
-// these lists, and the tests below then cover them too.
-const TOOLS = ["get_company_settings", "invite_member", "list_company_members", "list_my_companies", "remove_member", "update_company_settings"];
-const WRITES = ["update_company_settings", "invite_member", "remove_member"];
-const DESTRUCTIVE = ["update_company_settings", "remove_member"];
+// Every tool of PLAN.md 2.4, and which of them change something.
+const READS = [
+  "show_stock", "find_products", "get_product", "get_supplier_terms", "suggest_reorder", "list_purchase_orders", "get_purchase_order",
+  "show_dashboard", "whats_pending", "list_my_companies", "get_company_settings", "list_company_members",
+];
+const WRITES = [
+  "add_to_order", "update_order_line", "submit_order", "approve_order", "reject_order", "cancel_order", "record_stock_out", "record_stock_count",
+  "record_delivery", "import_price_list", "save_product", "save_supplier", "update_company_settings", "invite_member", "remove_member",
+];
+const TOOLS = [...READS, ...WRITES];
+// Only the ones that overwrite, remove or call something off.
+const DESTRUCTIVE = ["update_company_settings", "remove_member", "cancel_order"];
 
 describe("tools/list", () => {
-  it("lists exactly the tools of this phase, each with a useful description", async () => {
+  it("lists exactly the tools of PLAN.md 2.4, each with a useful description", async () => {
     const { result } = await rpc(1, "tools/list");
     expect((result.tools ?? []).map((t) => t.name).sort()).toEqual([...TOOLS].sort());
     for (const tool of result.tools ?? []) expect((tool.description ?? "").length).toBeGreaterThan(80);

@@ -3,7 +3,8 @@ import { auditInBackground, userEntry, type AuditSink, type Outcome } from "./au
 import { outcomeOf } from "./confirm";
 import { errorType, errorTypeOf, logLine, markToolLogged, tenantLabel, withSpan } from "./observe";
 import { SCOPES, TOOL_POLICY, UNTRUSTED_NOTE } from "./tool-policy";
-import type { TenantContext } from "./tenant";
+import { hasRole, ROLE_NAME, type TenantContext } from "./tenant";
+import { toolError } from "./tool-helpers";
 
 // Step 16: the one place every tool passes through. Call guardTools() BEFORE
 // any tool is registered. For each tool it:
@@ -12,14 +13,18 @@ import type { TenantContext } from "./tenant";
 //      destructive tool (destructiveHint: true) that is not marked as asking
 //      for confirmation, so a new tool can't skip the rules by accident;
 //   2. adds the scope check (the SDK's requireScopes, answered as 403
-//      insufficient_scope before the tool runs);
+//      insufficient_scope before the tool runs), and (step 21) the ROLE check:
+//      a person below the tool's role in TOOL_POLICY gets a 403 error and the
+//      tool's code never runs;
 //   3. writes one audit row per call (who, which tool, how it ended, how long),
 //      and (step 17) one tool_call log line and one trace span;
 //   4. puts a "this is data, not instructions" notice after results that show
 //      text written by other people.
 //
-// Scope and role are TWO guards. This file is the scope side; each admin tool
-// still checks the person's role in the database.
+// Scope and role are TWO guards, both checked here from one table. The role was
+// read from the database for THIS request (index.ts); the member changes check
+// it once more right before writing (members.ts), and the Phase 5 Workflow
+// re-checks it before it applies an approval.
 
 type Handler = (...args: any[]) => any; // `any` on purpose: registerTool has many generic overloads; this only wraps.
 
@@ -30,10 +35,18 @@ interface RegisterConfig {
 }
 
 // Tools that ask the person to confirm (src/confirm.ts) before they act.
+// (approve_order and record_stock_count ask too, but are not destructive:
+// approving spends money, and a count with a big difference is easy to mistype.)
 export const ASKS_CONFIRMATION = new Set([
   "remove_member",
   "update_company_settings",
+  "approve_order",
+  "cancel_order",
+  "record_stock_count",
+  "import_price_list",
 ]);
+
+const WHO_MAY: Record<string, string> = { admin: "a manager or the owner", owner: "the shop owner" };
 
 function outcomeFor(result: unknown): Outcome {
   const tagged = outcomeOf(result);
@@ -67,7 +80,10 @@ export function guardTools(server: McpServer, who: TenantContext, audit: AuditSi
         };
         let result: unknown;
         try {
-          result = await withSpan(`tool ${name}`, { tool: name, tenant: tenantLabel(who.orgId), requestId: who.requestId }, async () => handler(...args));
+          const allowed = !policy.role || hasRole(who, policy.role);
+          result = allowed
+            ? await withSpan(`tool ${name}`, { tool: name, tenant: tenantLabel(who.orgId), requestId: who.requestId }, async () => handler(...args))
+            : toolError(`403 Forbidden: only ${WHO_MAY[policy.role!]} can use ${name}. You are ${ROLE_NAME[who.role]} in this shop; ask ${WHO_MAY[policy.role!]}.`);
         } catch (error) {
           log("error", errorType(error));
           write(userEntry(who, name, "error", Date.now() - started));

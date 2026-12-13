@@ -1,5 +1,191 @@
 [
   {
+    "name": "add_to_order",
+    "description": "Adds one or many items to the supplier's open DRAFT order (starts a new draft if there is none), in one call. Without a supplier, each item goes to its preferred supplier, so one call can fill several suppliers' drafts. Adding an item already on the draft adds to its quantity. All or nothing: if any line is wrong, nothing is added and the error lists every bad line. Nothing is sent to anyone: the draft must be submitted (submit_order) and approved by a manager first.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "items": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sku": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 32,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{1,31}$",
+                "description": "The product's sku (the shop's own code), like RICE-BAS-25. Look it up with find_products if unsure."
+              },
+              "qty": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000,
+                "description": "Whole units of the product's own unit (bag, kg, carton or piece)."
+              }
+            },
+            "required": [
+              "sku",
+              "qty"
+            ]
+          },
+          "description": "The items, up to 100. Each sku once."
+        },
+        "supplier": {
+          "description": "Order everything from this supplier. Leave it out to use each item's preferred supplier.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      },
+      "required": [
+        "items"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "approve_order",
+    "description": "Managers and the owner only. Approves a SUBMITTED order (submitted -> approved), sets the expected delivery date from the supplier's lead time, and returns a WhatsApp link that a person taps to send the order to the supplier. Above the shop's approval limit only the owner may approve. It ALWAYS asks the user to confirm first (a form, or a confirmation_token plus the order number to type; the USER types it, never you). Staff get a 403 error.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "po_number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^(?:[Pp][Oo]-?)?[0-9]{1,9}$",
+          "description": "The purchase order number, like PO-0007 (7 also works)."
+        },
+        "confirmation_token": {
+          "description": "Only on the second call, when the first call returned a confirmation_token: send it back unchanged.",
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 2048,
+          "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "confirm_text": {
+          "description": "Only on the second call: the word the USER typed to confirm (ask them; never fill it in yourself).",
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "po_number"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "cancel_order",
+    "description": "Managers and the owner only. Cancels an order that is still open (draft, submitted, approved or partly received). The record stays; an open shortage claim stays open. If the order was already sent on WhatsApp, tell the user to tell the supplier too. It ALWAYS asks the user to confirm first (a form, or a confirmation_token plus the order number to type; the USER types it). Staff get a 403 error.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "po_number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^(?:[Pp][Oo]-?)?[0-9]{1,9}$",
+          "description": "The purchase order number, like PO-0007 (7 also works)."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300,
+          "description": "Why it is cancelled (optional)."
+        },
+        "confirmation_token": {
+          "description": "Only on the second call, when the first call returned a confirmation_token: send it back unchanged.",
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 2048,
+          "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "confirm_text": {
+          "description": "Only on the second call: the word the USER typed to confirm (ask them; never fill it in yourself).",
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "po_number"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "find_products",
+    "description": "Searches the shop's products by part of the name or sku (and optionally category), with stock on hand. Use it to find the right sku before recording sales, counts, deliveries or orders, e.g. 'basmati', 'oil', 'TEA-'.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "text": {
+          "description": "Part of the name or sku. Leave out to list all.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "category": {
+          "description": "Part of the category name, like 'Rice' or 'Oil'.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "include_inactive": {
+          "default": false,
+          "description": "Also show products that are switched off.",
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 50,
+          "description": "How many to return (1 to 100).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "offset": {
+          "default": 0,
+          "description": "How many to skip, for the next page.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
     "name": "get_company_settings",
     "description": "Returns the settings of the signed-in user's company: the approval limit in rupees (a manager may approve purchase orders up to it; above it only the owner may), the time zone, and the low-stock safety days (a product is low when its days of stock left are fewer than the supplier's lead time plus these days). Use it when the user asks about these, or before changing them.",
     "inputSchema": {
@@ -16,8 +202,138 @@
     "screen": null
   },
   {
+    "name": "get_product",
+    "description": "Shows one product in detail: stock on hand, days of stock left, status, what is on order, every supplier's price and pack size (which is preferred), and its last 10 stock movements (sales, deliveries, counts). Use it for 'why does the register differ' or questions about one item.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "sku": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{1,31}$",
+          "description": "The product's sku (the shop's own code), like RICE-BAS-25. Look it up with find_products if unsure."
+        }
+      },
+      "required": [
+        "sku"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "get_purchase_order",
+    "description": "Shows one purchase order: its lines with prices and what has arrived, the total, its timeline (who created, submitted, approved), what the caller may do with it now, and after approval the WhatsApp link to send it. Use it when the user names an order (PO-0007) or asks about one order.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "po_number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^(?:[Pp][Oo]-?)?[0-9]{1,9}$",
+          "description": "The purchase order number, like PO-0007 (7 also works)."
+        }
+      },
+      "required": [
+        "po_number"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "get_supplier_terms",
+    "description": "Shows a supplier's terms: WhatsApp number, payment days, delivery lead time, return window and return terms, and notes; with no name, lists every supplier. Use it for 'is supplier ka return kitne din mein', 'when do we pay X', 'who supplies...', or before claiming a shortage.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "supplier": {
+          "description": "The supplier's name or a unique part of it. Leave out to list all.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "import_price_list",
+    "description": "Managers and the owner only. Reads a supplier's price list as CSV text (a header row with sku and unit_cost columns; pack_size and supplier_sku optional) and updates that supplier's prices. mode 'preview' (default) changes nothing and lists the price changes and every rejected row with its row number and reason (unknown sku, not a price, a formula cell). mode 'apply' writes the good rows in one go after the user confirms (a form, or a confirmation_token plus the word to type; the USER types it). Staff get a 403 error.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "supplier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "The supplier's name, or a unique part of it, like 'Al-Madina'."
+        },
+        "csv": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 200000,
+          "description": "The price list as CSV text, header row first, e.g. 'sku,unit_cost\\nRICE-BAS-25,9450'."
+        },
+        "mode": {
+          "default": "preview",
+          "type": "string",
+          "enum": [
+            "preview",
+            "apply"
+          ]
+        },
+        "confirmation_token": {
+          "description": "Only on the second call, when the first call returned a confirmation_token: send it back unchanged.",
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 2048,
+          "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "confirm_text": {
+          "description": "Only on the second call: the word the USER typed to confirm (ask them; never fill it in yourself).",
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "supplier",
+        "csv"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
     "name": "invite_member",
-    "description": "Admin only. Creates an invitation for one email address to join the caller's company as member or admin, and returns a private link that works once and expires after 48 hours. No email is sent: tell the user to send the link to that person privately, because anyone who has it and registers that email can join. Calling it again for the same email and role returns the same link. Confirm the email and role with the user first. Members get a 403 error.",
+    "description": "Owner only. Creates an invitation for one email address to join the caller's shop as member (staff) or admin (manager), and returns a private link that works once and expires after 48 hours. No email is sent: tell the user to send the link to that person privately, because anyone who has it and registers that email can join. Calling it again for the same email and role returns the same link. Confirm the email and role with the user first. Staff and managers get a 403 error.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -31,7 +347,7 @@
         },
         "role": {
           "default": "member",
-          "description": "member (default) or admin.",
+          "description": "member (staff, the default) or admin (manager: may approve orders up to the approval limit).",
           "type": "string",
           "enum": [
             "member",
@@ -53,7 +369,7 @@
   },
   {
     "name": "list_company_members",
-    "description": "Admin only. Lists the people in the caller's own company with their role (admin or member). Use it when an admin asks who has access. Members get a 403 error.",
+    "description": "Lists the people in the caller's own shop with their role: owner, admin (= manager) or member (= staff). Use it when someone asks who works here, who can approve orders, or who has access.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -84,8 +400,289 @@
     "screen": null
   },
   {
+    "name": "list_purchase_orders",
+    "description": "Lists the shop's purchase orders to suppliers, newest first, with status, supplier, number of lines and total in rupees. Filter by status ('open' = draft, submitted, approved or partly received; default) or by supplier. Use get_purchase_order to see one order's lines and buttons.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "status": {
+          "default": "open",
+          "description": "Which orders: open (default), all, or one status.",
+          "type": "string",
+          "enum": [
+            "open",
+            "all",
+            "draft",
+            "submitted",
+            "approved",
+            "rejected",
+            "partially_received",
+            "received",
+            "cancelled"
+          ]
+        },
+        "supplier": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "The supplier's name, or a unique part of it, like 'Al-Madina'."
+        },
+        "limit": {
+          "default": 50,
+          "description": "How many to return (1 to 100).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "offset": {
+          "default": 0,
+          "description": "How many to skip, for the next page.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "record_delivery",
+    "description": "Records goods that arrived against an APPROVED order, many items in one call: good units received (they go on the shelf), damaged units and units missing from the delivery (short). Short or damaged units open a shortage claim with the last day to claim from the supplier (their return window). Items left out are still expected later. All or nothing: if any line is wrong, nothing is saved and every bad line is listed.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "po_number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^(?:[Pp][Oo]-?)?[0-9]{1,9}$",
+          "description": "The purchase order number, like PO-0007 (7 also works)."
+        },
+        "lines": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sku": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 32,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{1,31}$",
+                "description": "The product's sku (the shop's own code), like RICE-BAS-25. Look it up with find_products if unsure."
+              },
+              "received": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000,
+                "description": "Good units put on the shelf."
+              },
+              "damaged": {
+                "description": "Arrived but unusable (torn bag, leaking tin).",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "short": {
+                "description": "On the order but missing from the delivery.",
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000
+              }
+            },
+            "required": [
+              "sku",
+              "received"
+            ]
+          }
+        },
+        "note": {
+          "description": "Anything worth keeping, like the delivery note number.",
+          "type": "string",
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "po_number",
+        "lines"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "record_stock_count",
+    "description": "Records a shelf count, MANY items in one call: what was counted on the shelf per sku. It compares each with the register (what the system expected), shows the differences, and corrects the register to match the shelf. If any difference is large it asks the user to confirm first (a form, or a confirmation_token plus the word to type; the USER types it). All or nothing: an unknown or repeated sku saves nothing.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "lines": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sku": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 32,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{1,31}$",
+                "description": "The product's sku (the shop's own code), like RICE-BAS-25. Look it up with find_products if unsure."
+              },
+              "counted": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000000,
+                "description": "Units counted on the shelf (0 if none)."
+              }
+            },
+            "required": [
+              "sku",
+              "counted"
+            ]
+          }
+        },
+        "note": {
+          "description": "For example 'Monday morning count, back store'.",
+          "type": "string",
+          "maxLength": 300
+        },
+        "confirmation_token": {
+          "description": "Only on the second call, when the first call returned a confirmation_token: send it back unchanged.",
+          "type": "string",
+          "minLength": 20,
+          "maxLength": 2048,
+          "pattern": "^[A-Za-z0-9._-]+$"
+        },
+        "confirm_text": {
+          "description": "Only on the second call: the word the USER typed to confirm (ask them; never fill it in yourself).",
+          "type": "string",
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "lines"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "record_stock_out",
+    "description": "Records stock leaving the shop, MANY items in one call (up to 100): the day's sales at closing time (default), damaged goods, or own use. Use it when staff list the day's sales in one message ('aaj 5 bag chawal, 3 tin ghee bika'): find each sku first, then send all lines at once. All or nothing: stock never goes below zero, so if any line is more than is in stock, or a sku is unknown or repeated, NOTHING is saved and the error lists every bad line with the stock there is. Fix them with the user and send all lines again.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "kind": {
+          "default": "sale",
+          "description": "sale (default), damage, or own_use.",
+          "type": "string",
+          "enum": [
+            "sale",
+            "damage",
+            "own_use"
+          ]
+        },
+        "lines": {
+          "minItems": 1,
+          "maxItems": 100,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sku": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 32,
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{1,31}$",
+                "description": "The product's sku (the shop's own code), like RICE-BAS-25. Look it up with find_products if unsure."
+              },
+              "qty": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000,
+                "description": "Whole units of the product's own unit (bag, kg, carton or piece)."
+              }
+            },
+            "required": [
+              "sku",
+              "qty"
+            ]
+          },
+          "description": "Up to 100 lines, each sku once."
+        }
+      },
+      "required": [
+        "lines"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "reject_order",
+    "description": "Managers and the owner only. Rejects a SUBMITTED order with a reason (submitted -> rejected). Staff can then start a new draft. Staff get a 403 error.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "po_number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^(?:[Pp][Oo]-?)?[0-9]{1,9}$",
+          "description": "The purchase order number, like PO-0007 (7 also works)."
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 300,
+          "description": "Why, in a few words, so the person who made it knows what to change."
+        }
+      },
+      "required": [
+        "po_number",
+        "reason"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
     "name": "remove_member",
-    "description": "Admin only. Removes the person with this email from the caller's company and cancels their open invitations. Their access ends on their next call. It ALWAYS asks the user to confirm first: the first call changes nothing and either shows the user a form or returns a confirmation_token and the word to type; relay the summary, let the USER type the word, and never confirm for them. You cannot remove yourself. Members get a 403 error.",
+    "description": "Owner only. Removes the person with this email from the caller's shop and cancels their open invitations. Their access ends on their next call. It ALWAYS asks the user to confirm first: the first call changes nothing and either shows the user a form or returns a confirmation_token and the word to type; relay the summary, let the USER type the word, and never confirm for them. You cannot remove yourself or an owner. Staff and managers get a 403 error.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -123,8 +720,261 @@
     "screen": null
   },
   {
+    "name": "save_product",
+    "description": "Managers and the owner only. Adds a product (a new sku: give name, category and unit) or changes the given fields of an existing one (name, category, unit, reorder point, switched on or off). Optionally sets a supplier's price for it (and makes that supplier preferred, the one suggest_reorder and add_to_order use). A new product starts with 0 in stock: use record_stock_count to put in what is on the shelf. Staff get a 403 error.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "sku": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{1,31}$",
+          "description": "The product's sku. A sku not used yet adds a new product."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "description": "Like Rice, Oil, Tea, Flour, Sugar, Pulses, Spices.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "unit": {
+          "description": "What stock is counted in.",
+          "type": "string",
+          "enum": [
+            "bag",
+            "kg",
+            "carton",
+            "piece"
+          ]
+        },
+        "reorder_point": {
+          "description": "Order more when stock falls to this.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000
+        },
+        "active": {
+          "description": "false switches it off (history stays).",
+          "type": "boolean"
+        },
+        "supplier": {
+          "description": "Set this supplier's price for the product.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "unit_cost_rs": {
+          "description": "That supplier's price per unit, in rupees (paisa are rounded to 2 decimals).",
+          "type": "number",
+          "minimum": 0.01,
+          "maximum": 1000000000
+        },
+        "pack_size": {
+          "description": "Units per supplier pack (orders are rounded up to it).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "preferred": {
+          "description": "Make this supplier the one to order from.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sku"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "save_supplier",
+    "description": "Managers and the owner only. Adds a supplier (a new name: give the WhatsApp number) or changes the given fields of the supplier with exactly this name: WhatsApp number, payment days, lead time, return window and terms, notes, switched on or off. Staff get a 403 error.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "The supplier's full name (exact name to change an existing one)."
+        },
+        "whatsapp": {
+          "description": "Like +923001234567.",
+          "type": "string",
+          "pattern": "^\\+92[0-9]{10}$"
+        },
+        "payment_days": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 180
+        },
+        "return_window_days": {
+          "description": "Days after delivery to claim short or damaged goods.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 90
+        },
+        "return_terms": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "lead_time_days": {
+          "description": "Days from order to delivery.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "active": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "show_dashboard",
+    "description": "An overview of how the shop is doing: stock value at cost, how many products are low, out or slow, orders waiting for approval, deliveries due or late, shortages this month and the fastest-selling products. Use it for overview questions: 'dukaan kaisi chal rahi hai', 'how are we doing', 'give me a summary'.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "show_stock",
+    "description": "Shows the shop's stock: units on hand, days of stock left at the current selling speed, what is on order, and a status per product (out, low = below the reorder point or fewer days left than the supplier needs to deliver, slow = over 60 days of stock or no sales). Filter: all, low (includes out), out, slow; and by supplier. Use it for any stock question: 'stock kitna hai', 'kya khatam ho raha hai', 'what is low'. For what to ORDER use suggest_reorder; for one product's detail use get_product.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "filter": {
+          "default": "all",
+          "description": "all (default), low (low and out), out, or slow.",
+          "type": "string",
+          "enum": [
+            "all",
+            "low",
+            "out",
+            "slow"
+          ]
+        },
+        "supplier": {
+          "description": "Only products whose preferred supplier is this one.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "limit": {
+          "default": 50,
+          "description": "How many to return (1 to 100).",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "offset": {
+          "default": 0,
+          "description": "How many to skip, for the next page.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100000
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "submit_order",
+    "description": "Sends a DRAFT order to the manager or owner for approval (draft -> submitted). Anyone in the shop can submit. After this its lines can't change. Orders above the shop's approval limit need the owner. Nothing goes to the supplier until it is approved.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "po_number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^(?:[Pp][Oo]-?)?[0-9]{1,9}$",
+          "description": "The purchase order number, like PO-0007 (7 also works)."
+        }
+      },
+      "required": [
+        "po_number"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "suggest_reorder",
+    "description": "Suggests what to order now: every low or out product with a suggested quantity (enough for the supplier's lead time, the safety days and two more weeks, minus stock and what is already on order, rounded up to the pack size) and its estimated cost; plus slow movers NOT to reorder. Use it for 'kya mangwana hai', 'weekly reorder', 'what should I order'. To order, pass the chosen items to add_to_order.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "supplier": {
+          "description": "Only this supplier's products.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        }
+      }
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
     "name": "update_company_settings",
-    "description": "Admin only. Changes settings of the signed-in user's company for everyone in it. Give only the fields to change; the others stay as they are. Amounts are whole rupees. It ALWAYS asks the user to confirm first (a form, or a confirmation_token plus the word to type; the USER types it, never you). Members get a 403 error.",
+    "description": "Owner only. Changes settings of the signed-in user's company for everyone in it. Give only the fields to change; the others stay as they are. Amounts are whole rupees. It ALWAYS asks the user to confirm first (a form, or a confirmation_token plus the word to type; the USER types it, never you). Staff and managers get a 403 error.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -163,6 +1013,64 @@
     "annotations": {
       "readOnlyHint": false,
       "destructiveHint": true,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "update_order_line",
+    "description": "Changes the quantity of one item on a DRAFT order, or removes it with qty 0. Only drafts can change; submitted and approved orders can't.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {
+        "po_number": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16,
+          "pattern": "^(?:[Pp][Oo]-?)?[0-9]{1,9}$",
+          "description": "The purchase order number, like PO-0007 (7 also works)."
+        },
+        "sku": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 32,
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9-]{1,31}$",
+          "description": "The product's sku (the shop's own code), like RICE-BAS-25. Look it up with find_products if unsure."
+        },
+        "qty": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1000000,
+          "description": "The new quantity; 0 removes the line."
+        }
+      },
+      "required": [
+        "po_number",
+        "sku",
+        "qty"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "screen": null
+  },
+  {
+    "name": "whats_pending",
+    "description": "Lists what someone in the shop must act on: orders waiting for a manager's approval, deliveries due today or late (more than 2 days past the expected date), open shortage claims with the last day to claim from the supplier, and drafts not yet submitted. Use it for 'kya pending hai', 'what's waiting', a morning check, or before calling a supplier.",
+    "inputSchema": {
+      "type": "object",
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {}
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
       "idempotentHint": true,
       "openWorldHint": false
     },

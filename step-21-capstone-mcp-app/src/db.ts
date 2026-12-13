@@ -113,8 +113,25 @@ export class ToolProblem extends Error {}
 // exist or belongs to another company, or the difference itself leaks that the
 // row exists. With row-level security both cases are simply "no row", and this
 // one helper words them the same way.
-export const notFound = (thing: string, id: number | string) =>
-  new ToolProblem(`No ${thing} with id ${id} in your company. Look it up with find_products or list_purchase_orders and try again.`);
+export const notFound = (thing: string, id: number | string, lookUpWith = "find_products or list_purchase_orders") =>
+  new ToolProblem(`No ${thing} ${id} in your shop. Look it up with ${lookUpWith} and try again.`);
+
+// Postgres refused a write because a rule in the schema says no (a CHECK, a
+// trigger such as stock_never_below_zero, or a unique key). The tool's own
+// checks run first and give the precise message; this is the backstop, worded
+// without the database's own text (which can quote values).
+export function ruleProblem(error: unknown): ToolProblem | undefined {
+  const e = error as { code?: string; constraint?: string } | null;
+  if (e?.code === "23514" && e.constraint === "stock_never_below_zero") {
+    return new ToolProblem("Not saved: someone else changed this stock at the same moment and it would now go below zero. Check show_stock and try again.");
+  }
+  if (e?.code === "23514" && (e.constraint === "purchase_order_status_flow" || e.constraint === "lines_change_only_in_draft")) {
+    return new ToolProblem("Not saved: this order was changed by someone else at the same moment. Check get_purchase_order and try again.");
+  }
+  if (e?.code === "23505") return new ToolProblem("Not saved: that already exists (someone may have added it at the same moment). Check and try again.");
+  if (e?.code === "23514" || e?.code === "22003") return new ToolProblem("Not saved: a value is outside what the shop's records allow (too big, too small or not allowed). Check the numbers and try again.");
+  return undefined;
+}
 
 // Postgres error codes we turn into a clear message (never the raw message,
 // which can quote row values: "Key (org_id, email)=(...) already exists").

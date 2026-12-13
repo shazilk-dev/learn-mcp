@@ -9,6 +9,9 @@ import { guardTools } from "./guard";
 import type { AuditSink } from "./audit";
 import type { Confirmations } from "./confirm";
 import { registerWidgets } from "./widgets";
+import { registerStockTools } from "./stock-tools";
+import { registerOrderTools } from "./order-tools";
+import { registerCatalogTools } from "./catalog-tools";
 
 // What a request's server needs besides the database, each already bound to the
 // caller's company.
@@ -49,7 +52,10 @@ export function createServer(db: Db, who: TenantContext, services: Services): Mc
   registerCompanyTools(server, db, who, services, helpers);
   // The ui:// screens (Phase 4 adds the inventory widgets).
   registerWidgets(server);
-  // Phase 3 adds the inventory tools here.
+  // The inventory: stock, purchase orders, and the catalog (PLAN.md 2.4).
+  registerStockTools(server, db, who, services, helpers);
+  registerOrderTools(server, db, who, services, helpers);
+  registerCatalogTools(server, db, who, services, helpers);
 
   return server;
 }
