@@ -26,3 +26,6 @@ step-05-relational-databases/worker-configuration.d.ts
 step-06-neon-production/worker-configuration.d.ts
 step-07-multi-tenancy/worker-configuration.d.ts
 step-08-semantic-search-pgvector/worker-configuration.d.ts
+
+# Hyperdrive request with a database password (docs/cloudflare-cli-with-your-agent.md)
+hyperdrive.json
