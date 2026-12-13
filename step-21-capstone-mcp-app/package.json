@@ -27,7 +27,9 @@
     "build": "cf build",
     "prebuild": "npm run build:widgets",
     "smoke": "node scripts/smoke.ts",
-    "versions": "cf workers versions list"
+    "versions": "cf workers versions list",
+    "evals": "node --network-family-autoselection-attempt-timeout=5000 --env-file-if-exists=.dev.vars scripts/run-evals.ts",
+    "evals:gate": "node --network-family-autoselection-attempt-timeout=5000 --env-file-if-exists=.dev.vars scripts/run-evals.ts --tools evals/tools.json --model claude-haiku-5-5 --min 22"
   },
   "dependencies": {
     "@better-auth/cimd": "1.7.29",

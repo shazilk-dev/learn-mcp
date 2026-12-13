@@ -5,6 +5,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { errorType, useTracer, type SpanAttributes, type TraceCarrier } from "../src/observe";
 import { fake } from "./fake-db";
+import { useFakeShop } from "./fake-shop";
 import { ALL_SCOPES, signUpAndConnect } from "./oauth";
 import { fetchWorker } from "./worker";
 
@@ -89,6 +90,19 @@ describe("exactly one line per request", () => {
     expect(lines("tool_call")).toHaveLength(1);
     const everything = logs.join("\n");
     for (const secret of ["very-secret-invitee@example.com", EMAIL, "Watched Person", admin]) expect(everything).not.toContain(secret);
+  });
+
+  it("inventory calls log the same one line: no sku, product name, note, PO note or WhatsApp link", async () => {
+    useFakeShop({ status: "approved" });
+    await call(admin, "record_stock_out", { kind: "sale", lines: [{ sku: "OIL-5L", qty: 2 }, { sku: "RICE-25", qty: 1 }] });
+    await call(admin, "record_delivery", { po_number: "PO-0007", lines: [{ sku: "OIL-5L", received: 8, short: 2 }], note: "challan 4471, driver Rafiq" });
+    const tools = lines("tool_call");
+    expect(tools.map((l) => l.tool)).toEqual(["record_stock_out", "record_delivery"]);
+    // Both really ran (a refused call would prove nothing about what a real one logs).
+    expect(tools.map((l) => l.outcome)).toEqual(["ok", "ok"]);
+    for (const l of tools) expect(Object.keys(l).sort()).toEqual(["db", "event", "ms", "outcome", "requestId", "tenant", "tool", "userId"]);
+    const everything = logs.join("\n");
+    for (const secret of ["OIL-5L", "RICE-25", "Cooking Oil", "Basmati", "challan 4471", "Rafiq", "wa.me", "Al-Madina", EMAIL]) expect(everything).not.toContain(secret);
   });
 
   it("records a call refused for its scope, which never reaches the tool", async () => {

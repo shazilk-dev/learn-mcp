@@ -269,7 +269,7 @@ What changed from the plan, and why:
 Commit: `src/`, `test/`, `tests/`, `evals/tools.json`, `PLAN.md` · message `step-21: core inventory and purchase-order tools [skip deploy]`
 
 ### Phase 4: Widgets
-Status: `in progress` (built and tested 2026-12-13; waiting for my look at the preview)
+Status: `done` (2026-12-13, committed with Phase 5 in f50f50f)
 
 - [x] The four widgets in 2.5, reusing the step 19 library.
 - [x] Tool and widget descriptions written so the model picks the right screen from intent (stock question → table, "kya mangwana hai" → reorder form, an order → card, "dukaan kaisi chal rahi hai" → dashboard).
@@ -292,7 +292,7 @@ What changed from the plan, and why:
 Commit: `widgets/`, `scripts/build-widgets.ts`, `scripts/preview-widgets.ts`, `src/widgets.ts`, `src/stock-tools.ts`, `src/order-tools.ts`, `src/server.ts`, `test/widgets.test.ts`, `test/security.test.ts`, `evals/tools.json`, `PLAN.md` · message `step-21: stock, reorder, order and dashboard widgets [skip deploy]`
 
 ### Phase 5: Extras
-Status: `built and tested 2026-12-13` (not committed yet)
+Status: `done` (2026-12-13, committed f50f50f)
 
 - [x] `PurchaseOrderWorkflow` as the order's clock (2.6, approval in the request): check the envelope against the order row → wait for a decision (24 h, reminder, 3 times, then 27 days quietly) → rejected or cancelled ends it → sleep until the expected day 10:00 in the shop's time zone (skipped when already past) → `delivery_due` → wait 2 days → `delivery_overdue` → keep watching in 2-day windows (about 2 weeks) → received in full or cancelled ends it. Tools wake it with an `order_changed` event (approve, reject, delivery) or stop it (cancel), after their own commit and best effort. Run id `org-<orgId>-po-<poId>` from `poRunId` in tenant.ts, kept on the order row. Files: `src/order-clock.ts` (rules and SQL), `src/order-workflow.ts`, `src/order-runs.ts`.
 - [x] Tests (`test/order-clock.test.ts`, 15, real Workflow with introspection): the full path with reminders, a part delivery, a future due day, rejection, an event that the order row doesn't back (ignored), a month with no decision, a Neon failure retried with one reminder, a forged envelope, another company's envelope, a stale run id, bad params. Tools' side: submit starts the run with the envelope keys `orgId, requestId, userId` only; approve, reject and delivery wake it; cancel stops it; a **demoted** manager's approval is refused with nothing saved and no event; a **removed** person gets 401; a broken clock never breaks the tool and logs no details. SQL (`test/sql/clock.test.ts`, 12): run id on the order, clock reads (due time in Asia/Karachi), reminders open-or-refresh with a service audit row, cross-tenant refusals.
@@ -307,17 +307,26 @@ My manual steps: none.
 Commit: Phase 4 was not committed before Phase 5 started, and both phases changed `src/order-tools.ts` and `src/server.ts`, so phases 4 and 5 go in **one commit**: everything changed under `step-21-capstone-mcp-app/` · message `step-21: widgets, purchase-order workflow, resources and prompts [skip deploy]`
 
 ### Phase 6: Safety and proof
-Status: `not started`
+Status: `in progress` (everything built and green 2026-12-13; only the eval gate run is left, waiting for my API key in step 21's `.dev.vars`)
 
-- [ ] `SECURITY.md`: threat model with a test for each risk (token audience, least privilege per role, confirmations, prompt injection in supplier notes, return terms, order notes and CSV cells, CSV formula cells, WhatsApp link built safely, secrets, audit).
-- [ ] `ARCHITECTURE.md` and `scripts/check-architecture.sh` updated for the new shape (rules and code never changed in the same commit).
-- [ ] Structured logs and traces through `observe.ts`; `OBSERVABILITY.md`; a test that logs hold no arguments, emails or tokens.
-- [ ] `evals/`: 25 realistic prompts (staff and manager, English and Roman Urdu) with the expected tool and screen; `evals/tools.json` contract; `npm run evals:gate` (Haiku, tool choice only; API budget left about $0.53).
-- [ ] `TESTING.md` lists every test command.
+- [x] `SECURITY.md`: threat model with a test for each risk (token audience, least privilege per role, confirmations, prompt injection in supplier notes, return terms, order notes and CSV cells, CSV formula cells, WhatsApp link built safely, secrets, audit). 16 risks, each with its proof; honest limits (no rate limit since the Durable Object went, two-call word relayed by the model, shortage claims not closed by a tool).
+- [x] `ARCHITECTURE.md` and `scripts/check-architecture.sh` updated for the new shape (rules and code never changed in the same commit: they go in their own commit, and no code changed with them).
+- [x] Structured logs and traces through `observe.ts`; `OBSERVABILITY.md`; a test that logs hold no arguments, emails or tokens.
+- [ ] `evals/`: 25 realistic prompts (staff and manager, English and Roman Urdu) with the expected tool and screen; `evals/tools.json` contract; `npm run evals:gate` (Haiku, tool choice only; API budget left about $0.53). *(Built and its scorer tested; the gate run waits for `ANTHROPIC_API_KEY` in step 21's `.dev.vars`, which I add myself.)*
+- [x] `TESTING.md` lists every test command.
 
 Done when: every check is green and the eval gate passes its threshold locally.
-My manual steps: none.
-Commit: docs, `scripts/`, `evals/`, tests · message `step-21: threat model, observability and evals [skip deploy]`
+My manual steps: add `ANTHROPIC_API_KEY=<my key>` to `step-21-capstone-mcp-app/.dev.vars` (copy it from step 20's `.dev.vars` in my own editor; never paste it in chat), then tell Claude to run the gate.
+
+Result so far 2026-12-13: `typecheck` passes; `test:worker` 173 tests in 13 files (was 159); `test:sql` 147 in 7 files; `check:security` and `check:architecture` pass. No cloud resource touched. The first `evals:gate` try stopped at once with "Could not resolve authentication method" (no key in this step's `.dev.vars`), so nothing was spent.
+- **New tests:** `test/security.test.ts` R4 "an order note with an injection…" (shown as data with the notice; cancelling still asks) and "a price list with a formula cell and an instruction in a cell…" (both rows refused with their row numbers, notice added, apply still asks, nothing written); `test/observability.test.ts` "inventory calls log the same one line" (a two-line sale and a short delivery with a note: both `ok`, exactly the eight fields, no sku, product or supplier name, note or WhatsApp link); `test/evals-score.test.ts` (11: 25 prompts from staff, managers and the owner, 9 in Roman Urdu, only real tools, every expected screen is the one its tool opens, the must-work items covered, live prompts read-only, and the scorer).
+- **Evals:** `evals/cases.ts` uses the seed's real skus, PO style and supplier names, so Phase 8 can run the same prompts live. `scripts/run-evals.ts` comes from step 20 (dashboard set removed; the report adds who and language columns). `evals/spend.json` is step 20's ledger copied, so the $0.90 cap counts everything spent since step 17 ($0.394 so far). Gate: at least **22 of 25** (88 percent), set before any run.
+- **Architecture:** rule 2 now forbids KV, Durable Objects and Queues (code and config) and covers the `org-` run ids; new rule 9 (SQL only in store modules), rule 10 (one door to the order clocks; the clock never imports the tools' store modules), rule 11 (only `whatsapp.ts` builds a wa.me link). Each new rule was proved by planting a violation in a throwaway file: all seven planted lines failed, then the file was deleted.
+- **Found while writing OBSERVABILITY.md:** a missing token, or a removed person, gets its 401 before any log line is written (no company is known yet), so those show only in Metrics. Written down as it is; not changed.
+
+Commits (two, because a rule and its code never share a commit):
+1. `step-21-capstone-mcp-app/` files `SECURITY.md`, `OBSERVABILITY.md`, `TESTING.md`, `PLAN.md`, `package.json`, `evals/cases.ts`, `evals/score.ts`, `evals/spend.json`, `scripts/run-evals.ts`, `test/security.test.ts`, `test/observability.test.ts`, `test/evals-score.test.ts` (plus the `evals/results-*.md` file once the gate has run) · message `step-21: threat model, observability and evals [skip deploy]`
+2. `step-21-capstone-mcp-app/ARCHITECTURE.md`, `step-21-capstone-mcp-app/scripts/check-architecture.sh` · message `step-21: architecture rules for the inventory shape [skip deploy]`
 
 ### Phase 7: Deploy and release (needs my approval)
 Status: `not started`
@@ -465,6 +474,8 @@ Core rows: remote server and tools (3) · sign-in, many companies (1, 2, 7) · t
 - **2026-12-13** Phase 3 committed (2bb3c1f). Phase 4 built: four widgets (stock table, reorder form, order card, dashboard) on 10 tools; 138 Worker tests (23 widget tests), 135 SQL tests, checks green. Screenshots at 360 px and desktop, light and dark, with clicks, found 5 display problems, all fixed. Waiting for my own look at the preview. No cloud resources touched.
 - **2026-12-13** Phase 5 built (Phase 4 still uncommitted, so one commit for both). Decided: approval stays in the approver's request; the Workflow is each order's clock and writes reminders as `service:order-reminders`. Added the clock, the run helper, two resources and four prompts. 159 Worker tests (15 clock, 6 resource), 147 SQL tests (12 new), checks green. No cloud resources touched.
 
+- **2026-12-13** Phases 4 and 5 committed together (f50f50f). Phase 6 built: SECURITY.md (16 risks with proofs), OBSERVABILITY.md, TESTING.md, 25-prompt eval set with scorer tests, two new injection tests (order note, CSV cells) and an inventory log test; architecture rules 2 and 9 to 11 rewritten and proved with planted violations. 173 Worker tests, 147 SQL tests, checks green. Eval gate not run yet: no API key in step 21's `.dev.vars`. No cloud resources touched.
+
 ---
 
-**Next action:** Me: look at the widget preview (`npm run preview:widgets`, link in the Phase 4 section). If it looks right, commit phases 4 and 5 together in GitHub Desktop (files and message in the Phase 5 section), then say "start Phase 6" (safety and proof). Docker Desktop with container `s21-pg` is needed for `npm run test:sql`.
+**Next action:** Me: add `ANTHROPIC_API_KEY` to `step-21-capstone-mcp-app/.dev.vars` (from step 20's, in my editor), then say "run the eval gate". Claude runs `npm run evals:gate` (about $0.01), records the result, and Phase 6 is done. Then I make the two commits listed in the Phase 6 section, and say "start Phase 7" (deploy, needs my approval). Docker Desktop with container `s21-pg` is needed for `npm run test:sql`.

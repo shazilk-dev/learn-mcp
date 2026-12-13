@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Step 17 (rule 8 added in step 18): the architecture check. It fails any change that crosses a boundary
-# in ARCHITECTURE.md, and names the rule, the file and the line.
+# Step 17 (rule 8 added in step 18; rules 2 and 9 to 11 rewritten for step 21 in Phase 6): the
+# architecture check. It fails any change that crosses a boundary in ARCHITECTURE.md, and names the
+# rule, the file and the line.
 # Run it with:  npm run check:architecture   (CI runs it on every push)
 #
 # It FAILS, never passes quietly, when it cannot do its job: a folder is
@@ -61,14 +62,16 @@ forbid "rule 1: only src/db.ts opens or ends a transaction" \
 forbid "rule 1: only src/db.ts sets the company (set_config)" \
   "set_config" "src/db\.ts"
 
-# Rule 2: names that separate companies are built in one place.
-forbid "rule 2: only src/tenant.ts builds 'org:' keys and names (observe.ts only labels log lines)" \
-  "[\"'\`]org:|\[[\"']org[\"']" "src/tenant\.ts|src/observe\.ts"
-forbid "rule 2: nothing calls the KV namespace directly (use settings.ts / router.ts with tenantKey)" \
-  "SETTINGS_KV\.(get|put|delete|list|getWithMetadata)" "-"
-unnamed=$(printf '%s\n' "$CODE" | grep -E "(getByName|idFromName)\(" | grep -vE "(tenantObjectName|tenantCompanyObjectName)\(")
-[ -n "$unnamed" ] && fail "rule 2: a Durable Object name must come from tenantObjectName or tenantCompanyObjectName
-$(printf '%s\n' "$unnamed" | sed 's/^/    /')"
+# Rule 2: names that separate companies are built in one place, and this
+# product has no KV, Durable Object or Queue (PLAN.md 2.7) where such a name
+# could go wrong.
+forbid "rule 2: only src/tenant.ts builds 'org:' or 'org-' names (observe.ts only labels log lines)" \
+  "[\"'\`]org[:-]|\\[[\"']org[\"']" "src/tenant\\.ts|src/observe\\.ts"
+forbid "rule 2: no KV, Durable Object or Queue in this product (PLAN.md 2.7: a draft is a Neon row, a price list fits one transaction)" \
+  "KVNamespace|DurableObject|idFromName|getByName|MessageBatch|Queue<" "-"
+cfgStores=$(grep -nE "bindings\.(kv|queue|durableObject)\(|exports\.durableObject\(|triggers\.queue\(" cloudflare.config.ts)
+[ -n "$cfgStores" ] && fail "rule 2: cloudflare.config.ts binds a KV namespace, Queue or Durable Object
+$(printf '%s\n' "$cfgStores" | sed 's/^/    /')"
 
 # Rule 3: secrets are read in two places.
 forbid "rule 3: only src/auth.ts and src/index.ts read secrets" \
@@ -111,6 +114,26 @@ forbid "rule 8: server code never writes a workers.dev address or a Cloudflare a
   "workers\.dev|accountId|account_id|ACCOUNT_ID" "-"
 cfg=$(grep -cE "(accountId|workers\.dev)" cloudflare.config.ts) || true
 [ "${cfg:-0}" -gt 0 ] || { echo "FAIL setup: cloudflare.config.ts no longer holds the environments, so rule 8 cannot be checked"; exit 1; }
+
+# Rule 9 (step 21): SQL lives in the store modules, which take a `query`
+# function and are run as they are by the SQL tests. Tool files, the server,
+# the guard, resources, prompts and the Workflow ask a store module instead.
+forbid "rule 9: SQL is written only in the store modules (db, audit, auth, tenant, members, settings, stock, purchasing, catalog, insights, order-clock)" \
+  "[\"'\`][[:space:]]*(SELECT|INSERT INTO|UPDATE [a-z_]+ SET|DELETE FROM|WITH [a-z_]+ AS)\\b" \
+  "src/(db|audit|auth|tenant|members|settings|stock|purchasing|catalog|insights|order-clock)\\.ts"
+
+# Rule 10 (step 21): one door to the order clocks, and the clock acts for no person.
+forbid "rule 10: only src/order-runs.ts starts, wakes or stops an order's clock" \
+  "runs\\.(create|get)\\(|\\.sendEvent\\(|\\.terminate\\(" "src/order-runs\\.ts"
+forbid "rule 10: only src/order-workflow.ts defines a Workflow" \
+  "extends WorkflowEntrypoint" "src/order-workflow\\.ts"
+clockImports=$(printf '%s\n' "$CODE" | grep -E "^src/order-workflow\.ts:[0-9]+:.*from [\"']\./(stock|purchasing|catalog|insights|members|settings|confirm|guard)[\"']")
+[ -n "$clockImports" ] && fail "rule 10: the order clock writes only reminders through src/order-clock.ts; it never imports the tools' store modules
+$(printf '%s\n' "$clockImports" | sed 's/^/    /')"
+
+# Rule 11 (step 21): one place builds the WhatsApp link from records people typed.
+forbid "rule 11: only src/whatsapp.ts builds a wa.me link" \
+  "wa\\.me/" "src/whatsapp\\.ts"
 
 # Rule 4 again, for the screens: widgets never import server code.
 load widgets/src
