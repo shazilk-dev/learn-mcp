@@ -55,7 +55,7 @@ export const fakeDb = tenantDb(async () => {
       async query(text: string, params: unknown[] = []) {
         fake.calls.push({ text, params, conn });
         if (/^(BEGIN|COMMIT|ROLLBACK)$/.test(text) || text.includes("set_config(")) return { rows: [] };
-        if (/^\s*SELECT currency[\s\S]*FROM company_settings/.test(text)) return { rows: fake.settings(params[0] as string) };
+        if (/^\s*SELECT \(approval_limit_paisa[\s\S]*FROM company_settings/.test(text)) return { rows: fake.settings(params[0] as string) };
         return { rows: fake.respond(text, params) };
       },
     },

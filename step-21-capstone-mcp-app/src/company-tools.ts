@@ -5,6 +5,7 @@ import type { Services } from "./server";
 import type { ToolHelpers } from "./tool-helpers";
 import type { TenantContext } from "./tenant";
 import { confirmationFields, confirmationInput } from "./confirm";
+import { isTimeZone, MAX_APPROVAL_LIMIT_RS } from "./settings";
 
 // Step 07's company tools. None of them takes a company id or a user id: the
 // company is the one the token speaks for, and people are named by email.
@@ -51,22 +52,23 @@ export function registerCompanyTools(server: McpServer, db: Db, who: TenantConte
   );
 
   const settingsShape = z.object({
-    currency: z.string(),
-    fiscal_year_start_month: z.number(),
-    sales_threshold: z.number(),
-    daily_order_limit: z.number(),
+    approval_limit_rs: z.number(),
+    time_zone: z.string(),
+    low_stock_safety_days: z.number(),
   });
+  const rupees = (n: number) => `Rs ${n.toLocaleString("en-US")}`;
   const settingsText = (s: z.infer<typeof settingsShape>) =>
-    `Currency: ${s.currency}\nFiscal year starts in month: ${s.fiscal_year_start_month}\n` +
-    `Sales threshold: ${s.sales_threshold ? `${s.sales_threshold} ${s.currency}` : "off"}\nDaily order limit: ${s.daily_order_limit}`;
+    `Approval limit: ${rupees(s.approval_limit_rs)} (orders above it need the owner)\nTime zone: ${s.time_zone}\n` +
+    `Low-stock safety days: ${s.low_stock_safety_days}`;
 
   server.registerTool(
     "get_company_settings",
     {
       title: "Show company settings",
       description:
-        "Returns the settings of the signed-in user's company: currency of its amounts, the month its fiscal year starts, " +
-        "the sales threshold used to mark weak groups in get_sales_summary (0 = off) and the daily limit on new orders. " +
+        "Returns the settings of the signed-in user's company: the approval limit in rupees (a manager may approve " +
+        "purchase orders up to it; above it only the owner may), the time zone, and the low-stock safety days (a product " +
+        "is low when its days of stock left are fewer than the supplier's lead time plus these days). " +
         "Use it when the user asks about these, or before changing them.",
       inputSchema: z.object({}),
       outputSchema: settingsShape,
@@ -85,17 +87,16 @@ export function registerCompanyTools(server: McpServer, db: Db, who: TenantConte
       title: "Change company settings",
       description:
         "Admin only. Changes settings of the signed-in user's company for everyone in it. Give only the fields to change; " +
-        "the others stay as they are. 'currency' is only a label for the company's amounts: nothing is converted. " +
+        "the others stay as they are. Amounts are whole rupees. " +
         "It ALWAYS asks the user to confirm first (a form, or a confirmation_token plus the word to type; the USER types it, never you). Members get a 403 error.",
       inputSchema: z
         .object({
-          currency: z.string().regex(/^[A-Z]{3}$/, "Three capital letters, for example PKR or USD.").optional().describe("Currency code of the company's amounts."),
-          fiscal_year_start_month: z.number().int().min(1).max(12).optional().describe("Month the fiscal year starts: 1 = January, 7 = July."),
-          sales_threshold: z.number().min(0).max(1_000_000_000).multipleOf(0.01).optional().describe("Mark summary groups with less revenue than this. 0 switches it off."),
-          daily_order_limit: z.number().int().min(1).max(10_000).optional().describe("Most new orders the company may create per day."),
+          approval_limit_rs: z.number().int().min(0).max(MAX_APPROVAL_LIMIT_RS).optional().describe("Orders above this total in whole rupees need the owner. Example: 150000."),
+          time_zone: z.string().max(64).refine(isTimeZone, "Not a time zone. Use a name like Asia/Karachi.").optional().describe("IANA time zone name, for example Asia/Karachi."),
+          low_stock_safety_days: z.number().int().min(0).max(30).optional().describe("Extra days of stock to keep on top of the supplier's lead time."),
           ...confirmationInput,
         })
-        .refine((v) => [v.currency, v.fiscal_year_start_month, v.sales_threshold, v.daily_order_limit].some((x) => x !== undefined), { message: "Give at least one setting to change." }),
+        .refine((v) => [v.approval_limit_rs, v.time_zone, v.low_stock_safety_days].some((x) => x !== undefined), { message: "Give at least one setting to change." }),
       outputSchema: settingsShape.partial().extend(confirmationFields),
       // It overwrites earlier values (destructive), and saying the same thing twice changes nothing more.
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },

@@ -61,7 +61,7 @@ const tool = (name: string, args: Record<string, unknown>) => request("tools/cal
 // just enough for each write to reach its INSERTs.
 const EVERY_CALL: Array<[string, Record<string, unknown>]> = [
   ["get_company_settings", {}],
-  ["update_company_settings", { currency: "USD" }],
+  ["update_company_settings", { low_stock_safety_days: 4 }],
 ];
 
 describe("the query check", () => {

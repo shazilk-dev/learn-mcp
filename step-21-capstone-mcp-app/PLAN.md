@@ -63,19 +63,21 @@ Money is stored as whole **paisa** (`bigint`), so no rounding errors. Every busi
 | `company_settings` | approval limit (paisa), time zone `Asia/Karachi`, low-stock safety days |
 | `products` | sku, name, category, unit (bag, kg, carton, piece), reorder point, active |
 | `suppliers` | name, WhatsApp number (+92, validated), payment days, return window days, return terms text, lead time days, notes |
-| `supplier_products` | supplier, product, supplier sku, pack size, current unit cost |
+| `supplier_products` | supplier, product, supplier sku, pack size, current unit cost, preferred (at most one per product, used by `suggest_reorder`) |
 | `price_list_imports` | who imported which supplier's list, when, rows applied and rejected |
 | `stock_movements` | insert-only rows: product, quantity change, kind (`sale`, `damage`, `own_use`, `receipt`, `count_adjust`, `return_to_supplier`, `opening`), reference, who, when |
 | `stock_on_hand` (view) | sum of movements per product |
 | `stock_counts`, `stock_count_lines` | a shelf count: expected vs counted per product (register vs shelf) |
 | `purchase_orders` | number, supplier, status (`draft`, `submitted`, `approved`, `rejected`, `partially_received`, `received`, `cancelled`), who created, submitted, approved, expected delivery date, workflow instance id. One open draft per supplier per company (unique partial index) |
-| `purchase_order_lines` | product, quantity ordered, unit cost (snapshot), quantity received |
+| `purchase_order_lines` | product, quantity ordered, unit cost (snapshot). Quantity received is **not stored**: it is the sum of `delivery_lines` (3NF, can't disagree) |
 | `deliveries`, `delivery_lines` | received, damaged and short quantities per line |
 | `reminders` | order, kind (`approval_pending`, `delivery_due`, `delivery_overdue`, `shortage_claim`), due at, resolved at |
 | `order_counters` | per-company purchase-order numbers |
 | `audit_log` | from step 16: who did what, no arguments or personal data |
 
-**Stock never goes below zero (change 1).** `record_stock_out` locks the products it touches (`SELECT ... FOR UPDATE` inside the company's transaction), computes on hand, and refuses the **whole call** if any line would go negative, listing each bad line with its current stock. A database check backs it up. A concurrency test sends two stock-outs for the same product at once and proves the total never goes below zero.
+**Stock never goes below zero (change 1).** `record_stock_out` locks the products it touches (`SELECT ... FOR NO KEY UPDATE` inside the company's transaction, in product id order), computes on hand, and refuses the **whole call** if any line would go negative, listing each bad line with its current stock. A database trigger (`stock_never_below_zero`, same lock) backs it up. A concurrency test sends two stock-outs for the same product at once and proves the total never goes below zero.
+
+**Order rules in the database (added in Phase 2).** Two more triggers: an order can only move along the allowed status path (draft → submitted → approved → partially received → received, or rejected or cancelled), and an order's lines can change only while it is a draft. Each status carries its facts (an approved order has an approver, a rejected one a reason). So a bug in a tool or the Workflow can't approve an unsubmitted order or change an approved one.
 
 ### 2.4 Tools
 All tools: Zod 4 `z.object` input and output schemas, correct annotations, structured content plus a short text summary, recoverable errors, role check from `tool-policy`, an audit row.
@@ -217,15 +219,28 @@ My manual steps: none.
 Commit: everything in `step-21-capstone-mcp-app/` except PLAN.md changes already committed · message `step-21: clean base from step 20, sales code removed [skip deploy]`
 
 ### Phase 2: Data model
-Status: `not started`
+Status: `done` (2026-12-13)
 
-- [ ] Migrations 0001 to 00NN: connector role, tables in 2.3, forced RLS on every business table, `stock_on_hand` view, the not-below-zero check, indexes.
-- [ ] Seed script: two companies; Noor Traders (demo) with about 60 realistic products in PKR (rice, cooking oil, tea, flour, sugar, pulses, spices), 12 suppliers with different terms, six weeks of movements with one fast item running low and one slow tea brand over-stocked; Karachi Kiryana (demo) smaller and different.
-- [ ] SQL tests in the local Postgres container: RLS isolation for every table, `WITH CHECK` blocks cross-company writes, the connector role cannot bypass RLS, stock cannot go below zero, concurrent stock-outs.
+- [x] Migrations 0001 to 0006: connector role, tables in 2.3, forced RLS on every business table, `stock_on_hand` view, the not-below-zero check, indexes.
+- [x] Seed script: two companies; Noor Traders (demo) with 60 realistic products in PKR (rice, cooking oil, tea, flour, sugar, pulses, spices), 12 suppliers with different terms, six weeks of movements with one fast item running low and one slow tea brand over-stocked; Karachi Kiryana (demo) smaller and different.
+- [x] SQL tests in the local Postgres container: RLS isolation for every table, `WITH CHECK` blocks cross-company writes, the connector role cannot bypass RLS, stock cannot go below zero, concurrent stock-outs.
 
 Done when: `npm run test:sql` is green, including the concurrency test.
 My manual steps: none (Docker runs locally).
-Commit: `db/`, `scripts/`, `test/sql/` · message `step-21: inventory schema, row-level security and seed data [skip deploy]`
+
+Result 2026-12-13: `npm run test:sql` 106 tests in 5 files pass, in a throwaway Postgres 17 container (`s21-pg`); the stock suite passed 5 runs in a row (the concurrency tests depend on timing). `typecheck`, `test:worker` (116), `check:architecture` and `check:security` stay green. No cloud resource touched.
+- **Migrations** (`db/migrations/`): 0001 connector role, 0002 company settings, 0003 catalog, 0004 stock (ledger, trigger, view, counts), 0005 purchasing (counters, orders, lines, deliveries, reminders, price-list imports), 0006 audit log. Every table gets its RLS policy, grants and `REVOKE TRUNCATE` in the same file that creates it. The company is the first column of every primary key and part of every foreign key.
+- **Seed** (`db/seed.ts`, `db/seed-data.ts`, `npm run db:seed`): walks the history day by day through the same triggers as the app. Noor Traders: cooking oil 18 tins left (reorder point 30, about 1.5 days) with an approved order that is late; Royal Leaf tea about 450 days of stock; garam masala out and on the open draft; a short rice delivery (8 of 10 bags) with an open shortage claim; a tea order of Rs 153,400 waiting, just above the Rs 150,000 limit; a shelf count that found 3 kg of sugar missing. Karachi Kiryana: 15 products, 3 suppliers, its own PO-0001 and some of the same skus.
+- **Tests** (`test/sql/`): `roles` (read from Postgres's catalog: role attributes, exact grants per table, FORCE RLS and one policy with USING and WITH CHECK on every table, company in every key, the view runs as the caller, no SECURITY DEFINER, the app can call no function), `isolation` (read, write, change and link matrix for every table), `stock` (below zero, many-line all or nothing, two real connections), `purchasing` (status path, draft-only lines, one draft per supplier, reminders, money), `seed` (the stories above, and Karachi sees none of Noor's data).
+
+What changed from the plan, and why:
+- **Found by the concurrency test: a deadlock.** Two sales started together each took the foreign key's `KEY SHARE` lock on the product, then waited for the other's at `FOR UPDATE`. The trigger now locks with `FOR NO KEY UPDATE`, which still queues two stock-outs but leaves foreign-key checks alone (section 2.3 updated).
+- **Found by the role test:** `ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE EXECUTE ... FROM PUBLIC` (copied from step 20) does nothing: a per-schema default can only add rights. 0001 uses the global form now. (Step 20 has the same line; no change there, its tag is pushed.)
+- Quantity received is computed from delivery lines, not stored on order lines (3NF). A `preferred` supplier flag was added for `suggest_reorder`. Two order-rule triggers were added (section 2.3).
+- Settings now hold the approval limit (stored as paisa, shown in whole rupees), the time zone (checked against the runtime's time zone list) and the low-stock safety days. `get_company_settings` and `update_company_settings` and their tests were changed with them, and `evals/tools.json` updated. Who may change settings (owner only) comes with the role policy in Phase 3.
+- Migrations 0001 and 0004 were edited after their first run, which is only allowed because they had run nowhere except my throwaway container. From Phase 7 on they are frozen.
+- `TESTING.md` still lists step 20's files; Phase 6 rewrites it.
+Commit: `db/`, `scripts/`, `test/sql/`, plus `src/settings.ts`, `src/company-tools.ts`, `test/fake-db.ts`, `test/mcp.test.ts`, `test/query-check.test.ts`, `test/security.test.ts`, `tests/tenancy/worker.test.ts`, `evals/tools.json`, `package.json`, `.dev.vars.example`, `PLAN.md` · message `step-21: inventory schema, row-level security and seed data [skip deploy]`
 
 ### Phase 3: Core tools
 Status: `not started`
@@ -404,6 +419,8 @@ Core rows: remote server and tools (3) · sign-in, many companies (1, 2, 7) · t
 
 ## 7. Assumptions
 - Sales are entered once a day at closing time (confirmed), as a batch, not through a till.
+- Stock is counted in whole units of each product's unit; loose goods (sugar, daal) in whole kg.
+- Demo supplier WhatsApp numbers are placeholders (`+92300000xxxx`); real numbers are loaded at setup.
 - No push notifications: WhatsApp's business API costs money, so orders go out through a wa.me link that a person taps.
 - Widget labels in simple English; conversation in Roman Urdu or English.
 - Setup fee Rs 10,000 (my assumption). Rs 276.31 to the dollar (checked 2026-12-13).
@@ -417,7 +434,8 @@ Core rows: remote server and tools (3) · sign-in, many companies (1, 2, 7) · t
 - **2026-12-13** Phase 0 checks done: Claude Free works (1 custom connector, widgets incl. Android); ChatGPT custom MCP only on Business/Enterprise/Edu, web only; price corrected (Rs 3,500 + Rs 10,000 setup, AI app Rs 0 on Claude Free); Workflow limits recorded (no colons in instance ids, waitForEvent throws on timeout); 276.31 PKR/USD; grader reads the highest tag version. Left in Phase 0: reading the Learn first lessons (me).
 
 - **2026-12-13** I read the Learn first lessons (Phase 0 done). Defence videos deferred (Phase 0b). Phase 1 done: step 20 copied, renamed, sales/billing/KV/DO/Queue code removed, shared tier only, tests adapted; typecheck, 116 worker tests, check:architecture and check:security green. No cloud resources touched.
+- **2026-12-13** Phase 1 committed (1c00c18). Phase 2 done: 6 migrations, seed for both demo companies, 106 SQL tests green in a local Postgres 17 container. The concurrency test found a deadlock (fixed with `FOR NO KEY UPDATE`); the role test found the per-schema default-privileges revoke did nothing (fixed with the global form). Settings fields replaced (approval limit, time zone, safety days). No cloud resources touched.
 
 ---
 
-**Next action:** Me: review and commit Phase 1 in GitHub Desktop (files and message in the Phase 1 section). Then say "start Phase 2" (data model: migrations, RLS, seed data, SQL tests in a local Postgres container; Docker Desktop must be running).
+**Next action:** Me: review and commit Phase 2 in GitHub Desktop (files and message in the Phase 2 section). Then say "start Phase 3" (core inventory and purchase-order tools). Docker Desktop with container `s21-pg` is needed for `npm run test:sql`.

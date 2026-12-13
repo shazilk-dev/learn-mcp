@@ -74,7 +74,7 @@ describe("no way to name another company", () => {
   it("smuggled org_id and user_id arguments change nothing", async () => {
     const args = { org_id: bilal.ownOrg, orgId: bilal.ownOrg, user_id: bilal.userId };
     await tool(a.token, "get_company_settings", args);
-    await tool(a.token, "update_company_settings", { currency: "EUR", ...args });
+    await tool(a.token, "update_company_settings", { low_stock_safety_days: 5, ...args });
     expect(companiesSet()).toEqual([ayesha.ownOrg]);
     expect(JSON.stringify(fake.calls)).not.toContain(bilal.ownOrg);
     const members = await tool(a.token, "list_company_members", args);
@@ -90,24 +90,24 @@ describe("no way to name another company", () => {
 describe("settings belong to one company", () => {
   it("each company reads its own settings, inside its own transaction", async () => {
     fake.settings = (orgId) => [
-      { currency: orgId === bilal.ownOrg ? "USD" : "PKR", fiscal_year_start_month: 7, sales_threshold: 0, daily_order_limit: 100 },
+      { approval_limit_rs: orgId === bilal.ownOrg ? 50_000 : 150_000, time_zone: "Asia/Karachi", low_stock_safety_days: 3 },
     ];
-    expect((await tool(b.token, "get_company_settings")).structuredContent.currency).toBe("USD");
-    expect((await tool(a.token, "get_company_settings")).structuredContent.currency).toBe("PKR");
+    expect((await tool(b.token, "get_company_settings")).structuredContent.approval_limit_rs).toBe(50_000);
+    expect((await tool(a.token, "get_company_settings")).structuredContent.approval_limit_rs).toBe(150_000);
   });
 
   it("an admin's save is written for their own company only", async () => {
     fake.respond = (text) =>
-      text.includes("INSERT INTO company_settings") ? [{ currency: "AED", fiscal_year_start_month: 1, sales_threshold: 0, daily_order_limit: 100 }] : [];
-    const saved = await tool(a.token, "update_company_settings", { currency: "AED" });
-    expect(saved.structuredContent.currency).toBe("AED");
+      text.includes("INSERT INTO company_settings") ? [{ approval_limit_rs: 200_000, time_zone: "Asia/Karachi", low_stock_safety_days: 3 }] : [];
+    const saved = await tool(a.token, "update_company_settings", { approval_limit_rs: 200_000 });
+    expect(saved.structuredContent.approval_limit_rs).toBe(200_000);
     const insert = fake.calls.find((c) => c.text.includes("INSERT INTO company_settings"));
     expect(insert?.params[0]).toBe(ayesha.ownOrg);
     expect(companiesSet()).toEqual([ayesha.ownOrg]);
   });
 
   it("refuses an empty or invalid change", async () => {
-    for (const args of [{}, { currency: "rupees" }, { fiscal_year_start_month: 13 }, { daily_order_limit: 0 }, { sales_threshold: -1 }]) {
+    for (const args of [{}, { time_zone: "Pakistan time" }, { low_stock_safety_days: 31 }, { approval_limit_rs: -1 }, { approval_limit_rs: 1.5 }, { approval_limit_rs: 2_000_000_000 }]) {
       expect((await tool(a.token, "update_company_settings", args)).isError, JSON.stringify(args)).toBe(true);
     }
     expect(fake.toolQueries()).toEqual([]);
@@ -228,7 +228,7 @@ describe("roles and removal take effect on the next call", () => {
   });
 
   const ADMIN_ONLY = [
-    ["update_company_settings", { currency: "USD" }],
+    ["update_company_settings", { low_stock_safety_days: 4 }],
     ["invite_member", { email: "x@example.com" }],
     ["remove_member", { email: "x@example.com" }],
     ["list_company_members", {}],
@@ -252,7 +252,7 @@ describe("roles and removal take effect on the next call", () => {
     const c = await connect(p, ayesha.ownOrg);
     expect((await tool(c.token, "list_company_members")).isError).toBeFalsy();
     await env.AUTH_DB.prepare("UPDATE member SET role = 'member' WHERE userId = ? AND organizationId = ?").bind(p.userId, ayesha.ownOrg).run();
-    expect((await tool(c.token, "update_company_settings", { currency: "USD" })).content[0]?.text).toContain("403");
+    expect((await tool(c.token, "update_company_settings", { low_stock_safety_days: 4 })).content[0]?.text).toContain("403");
   });
 
   it("remove_member asks first, then removes: next call 401, refresh refused, open links dead", async () => {

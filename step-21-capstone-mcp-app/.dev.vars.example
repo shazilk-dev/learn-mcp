@@ -10,8 +10,9 @@ CONFIRM_STATE_SECRET=replace-me-with-another-long-random-string-32-chars-min
 BETTER_AUTH_URL=http://localhost:8787
 # The OWNER string of a TEST database. Used by the db:* scripts and by
 # `npm run test:sql`, never by the Worker. The SQL tests run against a throwaway
-# Postgres 17, for example:
-#   docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17
+# Postgres 17 (Docker Desktop running), for example:
+#   docker run -d --name s21-pg -p 5432:5432 -e POSTGRES_PASSWORD=postgres postgres:17
+#   npm run db:migrate && npm run db:seed && npm run test:sql
 DATABASE_URL=postgres://postgres:postgres@localhost:5432/postgres
 
 # ---------------------------------------------------------------------------

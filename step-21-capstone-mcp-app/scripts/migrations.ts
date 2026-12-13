@@ -1,6 +1,5 @@
 // Applies the numbered SQL files in db/migrations/ to ONE database, once each
-// and in order, and records which ones ran. Used by migrate.ts (one database)
-// and migrate-all.ts (the shared database and every dedicated one).
+// and in order, and records which ones ran. Used by migrate.ts.
 //
 // Rules (book lesson 19.6):
 //   * Files run in name order: 0001_..., 0002_..., and each one only once.

@@ -1,10 +1,9 @@
-// Migrates the ONE database in DATABASE_URL (the shared database).
+// Migrates the ONE database in DATABASE_URL (Stockroom Inventory keeps every
+// company in one shared database, PLAN.md 2.2).
 //
-//   npm run db:migrate        -> your test database (DATABASE_URL in .dev.vars)
-//   npm run db:migrate:prod   -> your real step-20 branch (.env.production)
-//
-// To migrate the shared database AND every dedicated one, use
-// `npm run db:migrate:all` (migrate-all.ts).
+//   npm run db:migrate        -> the test database (DATABASE_URL in .dev.vars)
+//   npm run db:migrate:prod   -> a real Neon branch (.env.production), Phase 7,
+//                                staging first, only with my approval
 import { migrate } from "./migrations.ts";
 import { connectionString, describeTarget } from "./target.ts";
 

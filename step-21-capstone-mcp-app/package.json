@@ -20,6 +20,8 @@
     "pretypecheck": "npm run build:widgets",
     "db:migrate": "node --env-file=.dev.vars scripts/migrate.ts",
     "db:migrate:prod": "node --env-file=.env.production scripts/migrate.ts",
+    "db:seed": "node --env-file=.dev.vars scripts/seed.ts",
+    "db:seed:prod": "node --env-file=.env.production scripts/seed.ts",
     "build:widgets": "node scripts/build-widgets.ts",
     "preview:widgets": "node scripts/preview-widgets.ts",
     "build": "cf build",

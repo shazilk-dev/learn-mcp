@@ -1,7 +1,7 @@
 [
   {
     "name": "get_company_settings",
-    "description": "Returns the settings of the signed-in user's company: currency of its amounts, the month its fiscal year starts, the sales threshold used to mark weak groups in get_sales_summary (0 = off) and the daily limit on new orders. Use it when the user asks about these, or before changing them.",
+    "description": "Returns the settings of the signed-in user's company: the approval limit in rupees (a manager may approve purchase orders up to it; above it only the owner may), the time zone, and the low-stock safety days (a product is low when its days of stock left are fewer than the supplier's lead time plus these days). Use it when the user asks about these, or before changing them.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -124,34 +124,27 @@
   },
   {
     "name": "update_company_settings",
-    "description": "Admin only. Changes settings of the signed-in user's company for everyone in it. Give only the fields to change; the others stay as they are. 'currency' is only a label for the company's amounts: nothing is converted. It ALWAYS asks the user to confirm first (a form, or a confirmation_token plus the word to type; the USER types it, never you). Members get a 403 error.",
+    "description": "Admin only. Changes settings of the signed-in user's company for everyone in it. Give only the fields to change; the others stay as they are. Amounts are whole rupees. It ALWAYS asks the user to confirm first (a form, or a confirmation_token plus the word to type; the USER types it, never you). Members get a 403 error.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "properties": {
-        "currency": {
-          "description": "Currency code of the company's amounts.",
-          "type": "string",
-          "pattern": "^[A-Z]{3}$"
-        },
-        "fiscal_year_start_month": {
-          "description": "Month the fiscal year starts: 1 = January, 7 = July.",
+        "approval_limit_rs": {
+          "description": "Orders above this total in whole rupees need the owner. Example: 150000.",
           "type": "integer",
-          "minimum": 1,
-          "maximum": 12
-        },
-        "sales_threshold": {
-          "description": "Mark summary groups with less revenue than this. 0 switches it off.",
-          "type": "number",
           "minimum": 0,
-          "maximum": 1000000000,
-          "multipleOf": 0.01
+          "maximum": 1000000000
         },
-        "daily_order_limit": {
-          "description": "Most new orders the company may create per day.",
+        "time_zone": {
+          "description": "IANA time zone name, for example Asia/Karachi.",
+          "type": "string",
+          "maxLength": 64
+        },
+        "low_stock_safety_days": {
+          "description": "Extra days of stock to keep on top of the supplier's lead time.",
           "type": "integer",
-          "minimum": 1,
-          "maximum": 10000
+          "minimum": 0,
+          "maximum": 30
         },
         "confirmation_token": {
           "description": "Only on the second call, when the first call returned a confirmation_token: send it back unchanged.",

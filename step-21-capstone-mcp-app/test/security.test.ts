@@ -184,7 +184,7 @@ describe("R2 scopes: the app may do only what it was allowed when the person con
   it("a read-only token reads, but cannot change anything: 403 on a write tool and on an admin tool", async () => {
     const reader = await newUser("openid offline_access stockroom:read");
     expect((await tool(reader.token, "get_company_settings")).status).toBe(200);
-    const admin = await tool(reader.token, "update_company_settings", { currency: "EUR" });
+    const admin = await tool(reader.token, "update_company_settings", { low_stock_safety_days: 5 });
     expect(admin.status).toBe(403);
     expect(admin.headers.get("www-authenticate")).toContain("stockroom:admin");
     // Nothing reached the database for the refused calls.
@@ -193,7 +193,7 @@ describe("R2 scopes: the app may do only what it was allowed when the person con
 
   it("a token with read and write but not admin cannot use an admin tool, even as the admin of its own company", async () => {
     const writer = await newUser("openid offline_access stockroom:read stockroom:write");
-    expect((await tool(writer.token, "update_company_settings", { currency: "EUR" })).status).toBe(403);
+    expect((await tool(writer.token, "update_company_settings", { low_stock_safety_days: 5 })).status).toBe(403);
     expect((await tool(writer.token, "invite_member", { email: "x@example.com" })).status).toBe(403);
     expect((await tool(writer.token, "get_company_settings")).status).toBe(200);
   });
@@ -213,7 +213,7 @@ describe("R2 scopes: the app may do only what it was allowed when the person con
 // ---------------------------------------------------------------------------
 describe("R3 confirmations: a destructive tool never acts on the first call", () => {
   const ASKING: [string, Record<string, unknown>, string][] = [
-    ["update_company_settings", { currency: "EUR" }, "CHANGE"],
+    ["update_company_settings", { low_stock_safety_days: 5 }, "CHANGE"],
     ["remove_member", { email: "someone@example.com" }, "REMOVE"],
   ];
   const WRITES = /INSERT|UPDATE|DELETE/;
@@ -240,7 +240,7 @@ describe("R3 confirmations: a destructive tool never acts on the first call", ()
   }
 
   it("clients that can show forms get input_required with a form and a requestState; a 'yes' with the word completes it", async () => {
-    const first = result(await tool(ayesha.token, "update_company_settings", { currency: "EUR" }, ELICITING));
+    const first = result(await tool(ayesha.token, "update_company_settings", { low_stock_safety_days: 5 }, ELICITING));
     expect(first.resultType).toBe("input_required");
     expect(Object.keys(first.inputRequests)).toEqual(["confirm"]);
     expect(first.inputRequests.confirm.params.message).toContain("Type CHANGE");
@@ -249,7 +249,7 @@ describe("R3 confirmations: a destructive tool never acts on the first call", ()
     const retry = await call(
       ayesha.token,
       "tools/call",
-      { name: "update_company_settings", arguments: { currency: "EUR" }, inputResponses: { confirm: { action: "accept", content: { confirm: "change" } } }, requestState: first.requestState },
+      { name: "update_company_settings", arguments: { low_stock_safety_days: 5 }, inputResponses: { confirm: { action: "accept", content: { confirm: "change" } } }, requestState: first.requestState },
       { name: "update_company_settings", caps: ELICITING },
     );
     expect(result(retry).isError).toBeFalsy();
@@ -258,18 +258,18 @@ describe("R3 confirmations: a destructive tool never acts on the first call", ()
   });
 
   it("a wrong word, or 'no', cancels it: nothing is written", async () => {
-    const first = result(await tool(ayesha.token, "update_company_settings", { currency: "EUR" }, ELICITING));
+    const first = result(await tool(ayesha.token, "update_company_settings", { low_stock_safety_days: 5 }, ELICITING));
     const wrong = await call(
       ayesha.token,
       "tools/call",
-      { name: "update_company_settings", arguments: { currency: "EUR" }, inputResponses: { confirm: { action: "accept", content: { confirm: "yes please" } } }, requestState: first.requestState },
+      { name: "update_company_settings", arguments: { low_stock_safety_days: 5 }, inputResponses: { confirm: { action: "accept", content: { confirm: "yes please" } } }, requestState: first.requestState },
       { name: "update_company_settings", caps: ELICITING },
     );
     expect(result(wrong).structuredContent).toMatchObject({ status: "cancelled" });
     const declined = await call(
       ayesha.token,
       "tools/call",
-      { name: "update_company_settings", arguments: { currency: "EUR" }, inputResponses: { confirm: { action: "decline" } }, requestState: first.requestState },
+      { name: "update_company_settings", arguments: { low_stock_safety_days: 5 }, inputResponses: { confirm: { action: "decline" } }, requestState: first.requestState },
       { name: "update_company_settings", caps: ELICITING },
     );
     expect(result(declined).structuredContent).toMatchObject({ status: "cancelled" });
@@ -278,25 +278,25 @@ describe("R3 confirmations: a destructive tool never acts on the first call", ()
   });
 
   it("a tampered requestState is refused by the SDK before any tool code runs (-32602), and so is one from another user in another company", async () => {
-    const first = result(await tool(ayesha.token, "update_company_settings", { currency: "EUR" }, ELICITING));
+    const first = result(await tool(ayesha.token, "update_company_settings", { low_stock_safety_days: 5 }, ELICITING));
     const answer = { confirm: { action: "accept", content: { confirm: "CHANGE" } } };
     // Change a character in the MIDDLE of the signature (the last character of base64 can hold unused bits).
     const at = first.requestState!.length - 12;
     const tamper = first.requestState!.slice(0, at) + (first.requestState![at] === "A" ? "B" : "A") + first.requestState!.slice(at + 1);
-    const bad = await call(ayesha.token, "tools/call", { name: "update_company_settings", arguments: { currency: "EUR" }, inputResponses: answer, requestState: tamper }, { name: "update_company_settings", caps: ELICITING });
+    const bad = await call(ayesha.token, "tools/call", { name: "update_company_settings", arguments: { low_stock_safety_days: 5 }, inputResponses: answer, requestState: tamper }, { name: "update_company_settings", caps: ELICITING });
     expect(bad.body.error?.code, JSON.stringify(bad)).toBe(-32602);
     // Bilal replays Ayesha's real, untouched state.
-    const replay = await call(bilal.token, "tools/call", { name: "update_company_settings", arguments: { currency: "EUR" }, inputResponses: answer, requestState: first.requestState }, { name: "update_company_settings", caps: ELICITING });
+    const replay = await call(bilal.token, "tools/call", { name: "update_company_settings", arguments: { low_stock_safety_days: 5 }, inputResponses: answer, requestState: first.requestState }, { name: "update_company_settings", caps: ELICITING });
     expect(replay.body.error?.code).toBe(-32602);
     expect(fake.toolQueries().filter((c) => WRITES.test(c.text) && !/audit_log/.test(c.text))).toEqual([]);
   });
 
-  it("the state is bound to the exact arguments: a 'yes' for one currency cannot be used for another", async () => {
-    const first = result(await tool(ayesha.token, "update_company_settings", { currency: "EUR" }, ELICITING));
+  it("the state is bound to the exact arguments: a 'yes' for one value cannot be used for another", async () => {
+    const first = result(await tool(ayesha.token, "update_company_settings", { low_stock_safety_days: 5 }, ELICITING));
     const r = await call(
       ayesha.token,
       "tools/call",
-      { name: "update_company_settings", arguments: { currency: "USD" }, inputResponses: { confirm: { action: "accept", content: { confirm: "CHANGE" } } }, requestState: first.requestState },
+      { name: "update_company_settings", arguments: { low_stock_safety_days: 4 }, inputResponses: { confirm: { action: "accept", content: { confirm: "CHANGE" } } }, requestState: first.requestState },
       { name: "update_company_settings", caps: ELICITING },
     );
     expect(result(r).isError).toBe(true);
@@ -305,18 +305,18 @@ describe("R3 confirmations: a destructive tool never acts on the first call", ()
   });
 
   describe("the two-call way (clients without forms)", () => {
-    const ask = async (token = ayesha.token, args: Record<string, unknown> = { currency: "EUR" }) => result(await tool(token, "update_company_settings", args)).structuredContent;
+    const ask = async (token = ayesha.token, args: Record<string, unknown> = { low_stock_safety_days: 5 }) => result(await tool(token, "update_company_settings", args)).structuredContent;
 
     it("the second call with the token and the word the user typed does the change, once, and the audit log shows ask then ok", async () => {
       const a = await ask();
-      const done = result(await tool(ayesha.token, "update_company_settings", { currency: "EUR", confirmation_token: a.confirmation_token, confirm_text: a.type_this }));
+      const done = result(await tool(ayesha.token, "update_company_settings", { low_stock_safety_days: 5, confirmation_token: a.confirmation_token, confirm_text: a.type_this }));
       expect(done.isError).toBeFalsy();
       expect(fake.audit.map((e) => e.outcome)).toEqual(["confirmation_requested", "ok"]);
     });
 
     it("a changed argument is refused", async () => {
       const a = await ask();
-      const r = result(await tool(ayesha.token, "update_company_settings", { currency: "USD", confirmation_token: a.confirmation_token, confirm_text: "CHANGE" }));
+      const r = result(await tool(ayesha.token, "update_company_settings", { low_stock_safety_days: 4, confirmation_token: a.confirmation_token, confirm_text: "CHANGE" }));
       expect(r.isError).toBe(true);
       expect(r.content![0]!.text).toBe(INVALID_CONFIRMATION);
     });
@@ -332,7 +332,7 @@ describe("R3 confirmations: a destructive tool never acts on the first call", ()
     it("a confirmation replayed by a user from ANOTHER COMPANY is refused, and nothing is written", async () => {
       const a = await ask(ayesha.token);
       fake.reset();
-      const r = result(await tool(bilal.token, "update_company_settings", { currency: "EUR", confirmation_token: a.confirmation_token, confirm_text: "CHANGE" }));
+      const r = result(await tool(bilal.token, "update_company_settings", { low_stock_safety_days: 5, confirmation_token: a.confirmation_token, confirm_text: "CHANGE" }));
       expect(r.isError).toBe(true);
       expect(r.content![0]!.text).toBe(INVALID_CONFIRMATION);
       expect(fake.toolQueries().filter((c) => WRITES.test(c.text) && !/audit_log/.test(c.text))).toEqual([]);
@@ -342,7 +342,7 @@ describe("R3 confirmations: a destructive tool never acts on the first call", ()
     it("a tampered, truncated or made-up token is refused", async () => {
       const a = await ask();
       for (const token of [a.confirmation_token.slice(0, -3) + "AAA", a.confirmation_token + "x", "v1.e30.AAAAAAAAAAAAAAAAAAAAAAAA", "x".repeat(40), "v1." + "a".repeat(60) + "." + "b".repeat(43)]) {
-        const r = result(await tool(ayesha.token, "update_company_settings", { currency: "EUR", confirmation_token: token, confirm_text: "CHANGE" }));
+        const r = result(await tool(ayesha.token, "update_company_settings", { low_stock_safety_days: 5, confirmation_token: token, confirm_text: "CHANGE" }));
         expect(r.isError, token).toBe(true);
         expect(r.content![0]!.text, token).toBe(INVALID_CONFIRMATION);
       }
@@ -350,18 +350,18 @@ describe("R3 confirmations: a destructive tool never acts on the first call", ()
 
     it("a missing word, or a word the user did not type, does nothing", async () => {
       const a = await ask();
-      const none = result(await tool(ayesha.token, "update_company_settings", { currency: "EUR", confirmation_token: a.confirmation_token }));
+      const none = result(await tool(ayesha.token, "update_company_settings", { low_stock_safety_days: 5, confirmation_token: a.confirmation_token }));
       expect(none.isError).toBe(true);
-      const wrong = result(await tool(ayesha.token, "update_company_settings", { currency: "EUR", confirmation_token: a.confirmation_token, confirm_text: "go ahead" }));
+      const wrong = result(await tool(ayesha.token, "update_company_settings", { low_stock_safety_days: 5, confirmation_token: a.confirmation_token, confirm_text: "go ahead" }));
       expect(wrong.isError).toBe(true);
       expect(wrong.content![0]!.text).toContain('exactly what the user typed, "CHANGE"');
       expect(fake.toolQueries().filter((c) => WRITES.test(c.text) && !/audit_log/.test(c.text))).toEqual([]);
     });
 
     it("an input that is too long or has odd characters is refused by the schema before anything else", async () => {
-      const r = await tool(ayesha.token, "update_company_settings", { currency: "EUR", confirmation_token: "bad token with spaces and ; semicolons ........", confirm_text: "CHANGE" });
+      const r = await tool(ayesha.token, "update_company_settings", { low_stock_safety_days: 5, confirmation_token: "bad token with spaces and ; semicolons ........", confirm_text: "CHANGE" });
       expect(r.body.error?.code ?? (result(r).isError ? -32602 : 0)).toBe(-32602);
-      const long = await tool(ayesha.token, "update_company_settings", { currency: "EUR", confirmation_token: "a".repeat(3000), confirm_text: "CHANGE" });
+      const long = await tool(ayesha.token, "update_company_settings", { low_stock_safety_days: 5, confirmation_token: "a".repeat(3000), confirm_text: "CHANGE" });
       expect(long.body.error?.code ?? (result(long).isError ? -32602 : 0)).toBe(-32602);
     });
   });
@@ -454,8 +454,8 @@ describe("R5 input is validated strictly, and an error never carries a secret", 
       ["invite_member", { email: `${"a".repeat(300)}@example.com` }],
       ["invite_member", { email: "not an email" }],
       ["invite_member", { email: "x@example.com", role: "owner-of-everything" }],
-      ["update_company_settings", { sales_threshold: -1 }],
-      ["update_company_settings", { currency: "euro" }],
+      ["update_company_settings", { low_stock_safety_days: -1 }],
+      ["update_company_settings", { time_zone: "Mars/Olympus" }],
       ["update_company_settings", {}],
       ["remove_member", { email: "x".repeat(5000) }],
     ];
@@ -501,7 +501,7 @@ describe("R5 input is validated strictly, and an error never carries a secret", 
 describe("R6 the audit log: who did what, and never what was in it", () => {
   it("one row per tool call with exactly these fields, the right actor and outcome", async () => {
     await tool(ayesha.token, "get_company_settings");
-    await tool(ayesha.token, "update_company_settings", { currency: "bad" }); // refused by the schema: no row (never reached the tool)
+    await tool(ayesha.token, "update_company_settings", { time_zone: "Mars/Olympus" }); // refused by the schema: no row (never reached the tool)
     await tool(ayesha.token, "invite_member", { email: "new.person@example.com" });
     const rows = fake.audit;
     expect(rows.map((r) => [r.action, r.outcome])).toEqual([

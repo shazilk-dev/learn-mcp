@@ -103,7 +103,7 @@ describe("get_company_settings", () => {
   it("reads the settings inside the company's own transaction", async () => {
     const { result } = await callTool(2, "get_company_settings", {});
     expect(result.isError).toBeFalsy();
-    expect(result.structuredContent?.currency).toBe("PKR");
+    expect(result.structuredContent?.time_zone).toBe("Asia/Karachi");
     const settingsCall = fake.calls.find((c) => /FROM company_settings/.test(c.text));
     expect(settingsCall).toBeDefined();
     // Same connection as the set_config that chose the company: one transaction.
