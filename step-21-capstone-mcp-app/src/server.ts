@@ -12,6 +12,9 @@ import { registerWidgets } from "./widgets";
 import { registerStockTools } from "./stock-tools";
 import { registerOrderTools } from "./order-tools";
 import { registerCatalogTools } from "./catalog-tools";
+import type { OrderClock } from "./order-runs";
+import { registerResources } from "./resources";
+import { registerPrompts } from "./prompts";
 
 // What a request's server needs besides the database, each already bound to the
 // caller's company.
@@ -23,6 +26,8 @@ export interface Services {
   audit: AuditSink;
   waitUntil: (work: Promise<unknown>) => void;
   confirm: Confirmations;
+  // Phase 5: each purchase order's clock (order-runs.ts, order-workflow.ts).
+  clock: OrderClock;
 }
 
 // Built once per request (see index.ts): a brand new McpServer that only knows
@@ -39,7 +44,9 @@ export function createServer(db: Db, who: TenantContext, services: Services): Mc
       requestState: { verify: services.confirm.verify },
       instructions:
         "Stockroom Inventory: stock, suppliers and purchase orders for the signed-in user's shop. " +
-        "Staff often write in Roman Urdu or simple English: answer in the language they use, in short sentences.",
+        "Staff often write in Roman Urdu or simple English: answer in the language they use, in short sentences. " +
+        "Pick the screen from what the person wants: a stock question -> show_stock; what to order ('kya mangwana hai') -> suggest_reorder; " +
+        "one order -> get_purchase_order; an overview ('dukaan kaisi chal rahi hai') -> show_dashboard. Each also answers in text.",
     },
   );
 
@@ -50,12 +57,15 @@ export function createServer(db: Db, who: TenantContext, services: Services): Mc
 
   // Step 7's company tools: which company, its settings and its people.
   registerCompanyTools(server, db, who, services, helpers);
-  // The ui:// screens (Phase 4 adds the inventory widgets).
+  // The four ui:// screens: stock table, reorder form, order card, dashboard.
   registerWidgets(server);
   // The inventory: stock, purchase orders, and the catalog (PLAN.md 2.4).
   registerStockTools(server, db, who, services, helpers);
   registerOrderTools(server, db, who, services, helpers);
   registerCatalogTools(server, db, who, services, helpers);
+  // Phase 5: supplier terms and the catalog as resources, and ready-made prompts.
+  registerResources(server, db, who, helpers);
+  registerPrompts(server);
 
   return server;
 }

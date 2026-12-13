@@ -69,8 +69,16 @@ export function scopesOf(claims: { scope?: unknown }): string[] {
 // Every name the server stores or sends starts with the company, so two
 // companies can never share an entry.
 
-// Phase 5 adds the name of a purchase-order Workflow run here (built from the
-// verified company, never from tool input).
+// The id of a purchase order's Workflow run (the order's clock). Built from the
+// verified company and the order's own row id, never from tool input. Workflow
+// ids allow only letters, digits, - and _ (up to 100 characters), so no colons
+// here (PLAN.md Phase 0). A company id with any other character is refused,
+// rather than changed into something that could match another company's run.
+export function poRunId(orgId: string, poId: number): string {
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(orgId)) throw new Error("A company id this server can't name a Workflow run after");
+  if (!Number.isSafeInteger(poId) || poId <= 0) throw new Error("Not an order id");
+  return `org-${orgId}-po-${poId}`;
+}
 
 // What every Workflow run must carry (step 13). The handler re-checks the
 // membership before it does anything: the person may have been removed since

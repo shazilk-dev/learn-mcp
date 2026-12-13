@@ -61,19 +61,41 @@ details summary { cursor: pointer; color: var(--w-accent); margin-top: 8px; }
 .nowrap { white-space: nowrap; }
 /* Long names wrap inside their own column instead of squeezing the others. */
 .wrap { overflow-wrap: anywhere; }
-/* Step 14: the report's progress bar. */
-.bar { height: 10px; border-radius: 999px; background: var(--w-bg2); border: 1px solid var(--w-border); overflow: hidden; margin: 8px 0 4px; }
-.bar .fill { height: 100%; background: var(--w-accent); transition: width 0.4s ease; }
-.bar .fill.stopped { background: var(--w-text2); }
-.row.two { align-items: flex-start; }
-.row.two > table { flex: 1 1 220px; }
-/* Step 19: the dashboard's panels and figure cards. */
+/* The dashboard's panels and figure cards (step 19 library). */
 h2 { font-size: var(--font-text-sm-size, 14px); margin: 0 0 4px; }
 .panel { margin-top: 16px; }
 .cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
 .card { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: var(--w-bg2); border: 1px solid var(--w-border); border-radius: var(--w-radius); }
 .card .sub { margin: 0; }
 .card strong { font-size: var(--font-heading-sm-size, 16px); font-variant-numeric: tabular-nums; }
-.up, .down { font-size: var(--font-text-xs-size, 12px); }
-.down { color: var(--w-danger); }
 button[aria-pressed="true"] { border-color: var(--w-accent); color: var(--w-accent); }
+.card.warn { border-color: var(--w-warn); }
+.card.warn strong { color: var(--w-warn); }
+/* Step 21: stock status chips. The word is inside, so colour is a second signal only. */
+.chip { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; font-size: var(--font-text-xs-size, 12px); white-space: nowrap; }
+.chip.out { color: var(--w-danger); font-weight: var(--font-weight-semibold, 600); }
+.chip.low { color: var(--w-warn); }
+.chip.slow { color: var(--w-text2); border-style: dashed; }
+.chip.ok { color: var(--w-text2); border-color: var(--w-border); }
+/* Filter chips are real buttons, big enough for a thumb (44 px tall target with padding). */
+.filters { display: flex; gap: 6px; flex-wrap: wrap; margin: 8px 0; }
+.filters button { min-height: 36px; border-radius: 999px; padding: 4px 12px; }
+.sku { display: block; color: var(--w-text2); font-size: var(--font-text-xs-size, 12px); font-weight: normal; }
+.qty { width: 84px; text-align: right; }
+.total { font-weight: var(--font-weight-semibold, 600); }
+.timeline { list-style: none; margin: 4px 0 0; padding: 0; }
+.timeline li { padding: 4px 0 4px 14px; border-left: 2px solid var(--w-border); position: relative; }
+.timeline li::before { content: ""; position: absolute; left: -5px; top: 10px; width: 8px; height: 8px; border-radius: 50%; background: var(--w-accent); }
+.actions { margin-top: 12px; }
+.actions button { min-height: 40px; }
+button.danger { color: var(--w-danger); border-color: var(--w-danger); }
+.status-line { margin: 2px 0 10px; }
+/* Phones (about 360 px): tighter padding and type, so four columns fit without sideways scrolling. */
+@media (max-width: 420px) {
+  body { padding: 8px; }
+  th, td { padding: 6px 4px; }
+  .hide-sm { display: none; }
+}
+/* A row's first cell is its header (for screen readers), but it holds the product
+   name: the most important text in the row, so it reads as body text, not a label. */
+tbody th { color: var(--w-text); font-size: inherit; font-weight: var(--font-weight-medium, 500); }

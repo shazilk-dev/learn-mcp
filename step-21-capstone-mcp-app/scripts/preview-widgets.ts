@@ -29,4 +29,4 @@ createServer((req, res) => {
   if (!file) return void res.writeHead(404).end("not found");
   res.writeHead(200, { "content-type": types[extname(file)] ?? "application/octet-stream" });
   createReadStream(file).pipe(res);
-}).listen(4173, () => console.log("Preview host: http://localhost:4173/?widget=orders-table&scenario=normal"));
+}).listen(4173, () => console.log("Preview host: http://localhost:4173/?widget=stock-table&scenario=normal"));

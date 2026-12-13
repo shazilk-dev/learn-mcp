@@ -38,6 +38,68 @@ export async function supplierTerms(query: Query, who: Who, name?: string) {
   }));
 }
 
+// ---- The resources (resources.ts): one sheet per supplier, and the catalog ----
+
+// Every active supplier of the company, for the resource list. The id is the
+// company's own supplier number: another company's supplier 3 is a different
+// row, and row-level security never shows it here.
+export async function supplierList(query: Query, who: Pick<Who, "orgId">): Promise<{ id: number; name: string }[]> {
+  const rows = await query("SELECT id, name FROM suppliers WHERE org_id = $1 AND active ORDER BY name LIMIT 200", [who.orgId]);
+  return rows.map((r) => ({ id: toNumber(r.id), name: String(r.name) }));
+}
+
+// One supplier's terms and what the shop buys from them. null = no such
+// active supplier in THIS company (another company's id reads the same).
+export async function supplierSheet(query: Query, who: Pick<Who, "orgId">, id: number) {
+  const [s] = await query(
+    `SELECT name, whatsapp, payment_days, return_window_days, return_terms, lead_time_days, notes
+     FROM suppliers WHERE org_id = $1 AND id = $2 AND active`,
+    [who.orgId, id],
+  );
+  if (!s) return null;
+  const products = await query(
+    `SELECT p.sku, p.name, p.unit, sp.unit_cost_paisa::text AS cost, sp.pack_size, sp.preferred
+     FROM supplier_products sp JOIN products p ON p.org_id = sp.org_id AND p.id = sp.product_id
+     WHERE sp.org_id = $1 AND sp.supplier_id = $2 AND p.active
+     ORDER BY p.name LIMIT 300`,
+    [who.orgId, id],
+  );
+  return {
+    name: String(s.name),
+    whatsapp: String(s.whatsapp),
+    payment_days: toNumber(s.payment_days),
+    lead_time_days: toNumber(s.lead_time_days),
+    return_window_days: toNumber(s.return_window_days),
+    return_terms: String(s.return_terms ?? ""),
+    notes: String(s.notes ?? ""),
+    products: products.map((r) => ({ sku: String(r.sku), name: String(r.name), unit: String(r.unit), unit_cost_rs: paisaToRs(r.cost), pack_size: toNumber(r.pack_size), preferred: Boolean(r.preferred) })),
+  };
+}
+
+// The whole catalog as one sheet (about 300 products for Noor Traders), with
+// each product's preferred supplier. No stock figures: those change all day
+// and come from show_stock.
+export async function catalogSheet(query: Query, who: Pick<Who, "orgId">) {
+  const rows = await query(
+    `SELECT p.sku, p.name, p.category, p.unit, p.reorder_point, s.name AS supplier
+     FROM products p
+     LEFT JOIN supplier_products sp ON sp.org_id = p.org_id AND sp.product_id = p.id AND sp.preferred
+     LEFT JOIN suppliers s ON s.org_id = sp.org_id AND s.id = sp.supplier_id
+     WHERE p.org_id = $1 AND p.active
+     ORDER BY p.category, p.name
+     LIMIT 1000`,
+    [who.orgId],
+  );
+  return rows.map((r) => ({
+    sku: String(r.sku),
+    name: String(r.name),
+    category: String(r.category),
+    unit: String(r.unit),
+    reorder_point: toNumber(r.reorder_point),
+    ...(r.supplier ? { supplier: String(r.supplier) } : {}),
+  }));
+}
+
 // ---- Saving a product --------------------------------------------------------
 
 export interface ProductChange {

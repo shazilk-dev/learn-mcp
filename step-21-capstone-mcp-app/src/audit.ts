@@ -43,9 +43,9 @@ export type AuditSink = (entry: AuditEntry) => Promise<void>;
 // A named identity for work with no person behind it (AGENTS.md, "Authority at
 // run time"; book lesson 20.14). It is never a user id, so the audit log shows
 // at a glance that no person did it.
-// Phase 5 uses it for the delivery reminders the purchase-order Workflow sends.
+// The purchase-order clock (order-workflow.ts) writes its reminders as this.
 export const SERVICE = {
-  deliveryReminder: "service:delivery-reminder",
+  orderReminders: "service:order-reminders",
 } as const;
 
 export const INSERT_AUDIT_SQL = "INSERT INTO audit_log (org_id, actor_kind, actor, action, outcome, request_id, ms) VALUES ($1, $2, $3, $4, $5, $6, $7)";

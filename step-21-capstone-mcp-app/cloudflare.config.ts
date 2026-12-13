@@ -57,6 +57,9 @@ export default defineConfig(() => {
 
       exports: {
         default: exports.worker(),
+        // Phase 5: one clock per purchase order (src/order-workflow.ts). The
+        // tools reach it through the Worker's own exports, so no binding is needed.
+        PurchaseOrderWorkflow: exports.workflow({ name: "learn-mcp-step-21-purchase-orders" }),
       },
     },
   };

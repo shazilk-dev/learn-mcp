@@ -35,6 +35,12 @@ export function useFakeShop(options: ShopOptions = {}) {
       const { id: supplierId, ...supplier } = SUPPLIER;
       return [{ ...supplier, id: 7, po_number: params[1], status, note: "", created_by: "someone", created_at: NOW, submitted_by: status === "draft" ? null : "someone", submitted_at: status === "draft" ? null : NOW, supplier_id: supplierId }];
     }
+    // purchasing.ts orderRun: the order's row id and its clock's run id. The
+    // fake never changes an order's status, so it answers with the id that
+    // submit_order would have just written, whatever the status.
+    if (/^SELECT id, workflow_instance_id FROM purchase_orders/.test(sql)) {
+      return [{ id: 7, workflow_instance_id: `org-${String(params[0])}-po-7` }];
+    }
     // purchasing.ts: the order's lines
     if (/FROM purchase_order_lines l JOIN products p/.test(sql)) {
       return [{ product_id: 11, sku: "OIL-5L", name: "Cooking Oil 5 L", unit: "piece", qty_ordered: 10, unit_cost_paisa: "260000", line_paisa: "2600000", received: 0, damaged: 0, short: 0 }];

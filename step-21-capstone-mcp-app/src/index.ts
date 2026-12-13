@@ -1,7 +1,7 @@
 import { zodStartedFirst } from "./zod-first";
 import "./trace"; // step 17: plugs Cloudflare's tracer into observe.ts
 import { errorType, logLine, tenantLabel, wasToolLogged } from "./observe";
-import { env } from "cloudflare:workers";
+import { env, exports } from "cloudflare:workers";
 import { createMcpHandler, getMcpAuthContext } from "agents/mcp/server";
 import { requireMcpAuth } from "@better-auth/mcp";
 import { oauthProviderAuthServerMetadata } from "@better-auth/oauth-provider";
@@ -16,6 +16,10 @@ import { claimsOf, currentRole, scopesOf, type TenantContext } from "./tenant";
 import { neonAudit, type AuditSink } from "./audit";
 import { confirmCodec, confirmations, type Confirmations } from "./confirm";
 import { REQUESTED_SCOPES } from "./tool-policy";
+import { orderClock, type OrderClock, type OrderRuns } from "./order-runs";
+
+// Phase 5: the Workflow class must be exported by the Worker's entry file.
+export { PurchaseOrderWorkflow } from "./order-workflow";
 
 // What the MCP handler needs for ONE request: the tenant context (from the
 // verified token and fresh lookups) and that company's database.
@@ -26,6 +30,7 @@ interface RequestProps {
   audit: AuditSink;
   confirm: Confirmations;
   waitUntil: (work: Promise<unknown>) => void;
+  clock: OrderClock;
 }
 
 // The MCP handler is created ONCE, and stays stateless: for every request it
@@ -35,13 +40,14 @@ const mcp = createMcpHandler(() => {
   const props = getMcpAuthContext()?.props as unknown as RequestProps | undefined;
   // Can't happen: we only reach the handler after verifying the token.
   if (!props) throw new Error("No verified identity for this request");
-  const { who, route, audit, confirm, waitUntil } = props;
+  const { who, route, audit, confirm, waitUntil, clock } = props;
   return createServer(route.db, who, {
     members: companyMembers(env, who),
     settings: settingsStore(who),
     audit,
     confirm,
     waitUntil,
+    clock,
   });
 });
 
@@ -79,6 +85,8 @@ export async function handle(
   // Step 16: where audit rows go. Production: the company's database (Neon,
   // table audit_log). The Worker tests pass a recording sink.
   auditOverride?: AuditSink,
+  // Phase 5: the purchase-order clocks. Tests pass a recording stand-in.
+  runs: OrderRuns = exports.PurchaseOrderWorkflow as unknown as OrderRuns,
 ): Promise<Response> {
   const url = new URL(request.url);
   const base = env.BETTER_AUTH_URL;
@@ -183,6 +191,7 @@ export async function handle(
           audit: auditOverride ?? neonAudit(route.db),
           confirm: confirmations(confirmCodec(env.CONFIRM_STATE_SECRET, who)),
           waitUntil: ctx.waitUntil.bind(ctx),
+          clock: orderClock(runs, who),
         } satisfies RequestProps,
       } as unknown as ExecutionContext;
       // Step 17: exactly one line per MCP request. When a tool ran, guard.ts

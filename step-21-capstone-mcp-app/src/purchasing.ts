@@ -2,7 +2,7 @@ import { notFound, ToolProblem, type Query, type Row } from "./db";
 import { normalizePo, normalizeSku, repeatedSkus } from "./inputs";
 import { paisaToRs, toNumber } from "./money";
 import { productsBySku, likePattern } from "./stock";
-import type { TenantContext } from "./tenant";
+import { poRunId, type TenantContext } from "./tenant";
 import { orderMessage, whatsappLink } from "./whatsapp";
 
 // ---------------------------------------------------------------------------
@@ -394,8 +394,15 @@ export async function submitOrder(query: Query, who: Who, po: string): Promise<O
   if (head.status !== "draft") throw new ToolProblem(`${head.poNumber} is already ${head.status.replace("_", " ")}; only a draft can be submitted.`);
   const lines = await orderLines(query, who, head.id);
   if (!lines.length) throw new ToolProblem(`${head.poNumber} has no lines yet. Add items with add_to_order first.`);
-  await query("UPDATE purchase_orders SET status = 'submitted', submitted_by = $3, submitted_at = now() WHERE org_id = $1 AND id = $2", [who.orgId, head.id, who.userId]);
-  // Phase 5: the purchase-order Workflow starts here (reminders while it waits).
+  // The order's clock (order-workflow.ts) is named after the order, and the
+  // name is kept on the row: the run checks it, so only THIS order's run counts.
+  await query("UPDATE purchase_orders SET status = 'submitted', submitted_by = $3, submitted_at = now(), workflow_instance_id = $4 WHERE org_id = $1 AND id = $2", [
+    who.orgId,
+    head.id,
+    who.userId,
+    poRunId(who.orgId, head.id),
+  ]);
+  // submit_order then starts the clock (order-runs.ts), after this commits.
   return view({ ...head, status: "submitted", submittedBy: who.userId, submittedAt: new Date().toISOString() }, lines);
 }
 
@@ -464,11 +471,20 @@ export async function cancelOrder(query: Query, who: Who, po: string, reason?: s
   );
   // A shortage claim stays open: goods that arrived short are still owed.
   await resolveReminders(query, who, head.id, ["approval_pending", "delivery_due", "delivery_overdue"]);
-  // Phase 5: the order's Workflow is stopped here.
+  // cancel_order then stops the order's clock (order-runs.ts), after this commits.
   return view(
     { ...head, status: "cancelled", cancelledBy: who.userId, cancelledAt: new Date().toISOString(), ...(reason ? { cancelReason: reason } : {}) },
     await orderLines(query, who, head.id),
   );
+}
+
+// The order's row id and its clock's run id (null before it was submitted),
+// for the tools that start, wake or stop the clock.
+export async function orderRun(query: Query, who: Pick<Who, "orgId">, po: string): Promise<{ poId: number; poNumber: string; runId: string | null }> {
+  const poNumber = normalizePo(po);
+  const [r] = await query("SELECT id, workflow_instance_id FROM purchase_orders WHERE org_id = $1 AND po_number = $2", [who.orgId, poNumber]);
+  if (!r) throw notFound("purchase order", poNumber, "list_purchase_orders");
+  return { poId: toNumber(r.id), poNumber, runId: r.workflow_instance_id ? String(r.workflow_instance_id) : null };
 }
 
 async function resolveReminders(query: Query, who: Who, poId: number, kinds: string[]) {

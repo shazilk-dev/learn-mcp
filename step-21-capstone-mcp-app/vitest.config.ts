@@ -18,6 +18,10 @@ export default defineConfig(async () => {
         // Tests must work offline, cost nothing and never need a login.
         remoteBindings: false,
         miniflare: {
+          // A test-only handle on the purchase-order clock: introspectWorkflow()
+          // needs a binding, while the Worker itself uses exports.PurchaseOrderWorkflow.
+          // Runs started through exports are introspected through it too.
+          workflows: { ORDERS_INTROSPECT: { name: "learn-mcp-step-21-purchase-orders", className: "PurchaseOrderWorkflow" } },
           bindings: {
             TEST_MIGRATIONS: migrations,
             BETTER_AUTH_SECRET: "test-secret-test-secret-test-secret-123456",

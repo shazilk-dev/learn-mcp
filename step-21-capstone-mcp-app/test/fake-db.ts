@@ -1,5 +1,6 @@
 import { tenantDb, type Row } from "../src/db";
 import type { Databases } from "../src/router";
+import type { OrderRuns } from "../src/order-runs";
 
 // The Worker tests run inside workerd, which cannot reach a real Postgres. So
 // here the database is a FAKE that records every statement and its parameters
@@ -18,6 +19,8 @@ export const fake = {
   calls: [] as Call[],
   // Step 16: the audit rows (src/audit.ts) the Worker wrote.
   audit: [] as import("../src/audit").AuditEntry[],
+  // Phase 5: what the tools asked of the order clocks (start, wake, stop).
+  runs: [] as { op: "create" | "event" | "terminate"; id: string; params?: unknown; payload?: unknown }[],
   // How many connections were opened and given back (each tool call = one).
   opened: 0,
   released: 0,
@@ -29,6 +32,7 @@ export const fake = {
     this.settings = () => [];
     this.calls = [];
     this.audit = [];
+    this.runs = [];
     this.opened = 0;
     this.released = 0;
     this.respond = () => [];
@@ -66,3 +70,13 @@ export const fakeDb = tenantDb(async () => {
 });
 
 export const fakeDatabases: Databases = { shared: fakeDb };
+
+// Phase 5: a stand-in for the purchase-order Workflow that only records what
+// the tools asked for. test/workflow.test.ts runs the REAL Workflow instead.
+export const fakeRuns: OrderRuns = {
+  create: async ({ id, params }) => void fake.runs.push({ op: "create", id, params }),
+  get: async (id) => ({
+    sendEvent: async (event) => void fake.runs.push({ op: "event", id, payload: event.payload }),
+    terminate: async () => void fake.runs.push({ op: "terminate", id }),
+  }),
+};

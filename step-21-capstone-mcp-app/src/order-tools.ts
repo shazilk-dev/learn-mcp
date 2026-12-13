@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 import type { Db, Query } from "./db";
 import { confirmationFields, confirmationInput } from "./confirm";
@@ -13,6 +14,7 @@ import {
   findSupplier,
   getOrder,
   listOrders,
+  orderRun,
   recordDelivery,
   rejectOrder,
   submitOrder,
@@ -23,6 +25,7 @@ import {
 import type { Services } from "./server";
 import { hasRole, type TenantContext } from "./tenant";
 import type { ToolHelpers } from "./tool-helpers";
+import { WIDGET_URI } from "./widgets";
 
 // ---------------------------------------------------------------------------
 // The purchase-order tools: build a draft, submit it, a manager approves (with
@@ -61,7 +64,8 @@ const orderFields = {
   // What the CALLER may do with this order now (the order screen shows only these buttons).
   you_can: z.object({ approve: z.boolean(), reject: z.boolean(), cancel: z.boolean(), change_lines: z.boolean(), record_delivery: z.boolean() }),
 };
-const orderOut = z.object(orderFields);
+// Exported for test/widgets.test.ts: the order screen's sample data is checked against it.
+export const orderOut = z.object(orderFields);
 type OrderOut = z.infer<typeof orderOut>;
 
 const readOnly = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -144,14 +148,17 @@ export function registerOrderTools(server: McpServer, db: Db, who: TenantContext
       }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "get_purchase_order",
     {
+      _meta: { ui: { resourceUri: WIDGET_URI.orderCard } },
       title: "Show a purchase order",
       description:
         "Shows one purchase order: its lines with prices and what has arrived, the total, its timeline (who created, submitted, approved), " +
         "what the caller may do with it now, and after approval the WhatsApp link to send it. Use it when the user names an order (PO-0007) " +
-        "or asks about one order.",
+        "or asks about one order. Opens the ORDER CARD screen: managers and the owner can approve or reject there (they type the order number to " +
+        "confirm), and after approval it has the WhatsApp button. Elsewhere the same order comes back as text.",
       inputSchema: z.object({ po_number: poNumber }),
       outputSchema: orderOut,
       annotations: readOnly,
@@ -223,9 +230,11 @@ export function registerOrderTools(server: McpServer, db: Db, who: TenantContext
       }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "update_order_line",
     {
+      _meta: { ui: { resourceUri: WIDGET_URI.orderCard } },
       title: "Change a line on a draft order",
       description: "Changes the quantity of one item on a DRAFT order, or removes it with qty 0. Only drafts can change; submitted and approved orders can't.",
       inputSchema: z.object({ po_number: poNumber, sku, qty: z.number().int().min(0).max(MAX_QTY).describe("The new quantity; 0 removes the line.") }),
@@ -239,9 +248,11 @@ export function registerOrderTools(server: McpServer, db: Db, who: TenantContext
       }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "submit_order",
     {
+      _meta: { ui: { resourceUri: WIDGET_URI.orderCard } },
       title: "Submit an order for approval",
       description:
         "Sends a DRAFT order to the manager or owner for approval (draft -> submitted). Anyone in the shop can submit. After this its lines can't " +
@@ -252,15 +263,23 @@ export function registerOrderTools(server: McpServer, db: Db, who: TenantContext
     },
     async (args) =>
       guarded("submit_order", null, async () => {
-        const { order, limit } = await inShop(async (query) => ({ order: await submitOrder(query, who, args.po_number), limit: (await services.settings.get(query)).approval_limit_rs }));
+        const { order, limit, run } = await inShop(async (query) => ({
+          order: await submitOrder(query, who, args.po_number),
+          limit: (await services.settings.get(query)).approval_limit_rs,
+          run: await orderRun(query, who, args.po_number),
+        }));
+        // The order's clock starts after the answer is sent: approval reminders while it waits.
+        services.waitUntil(services.clock.start(run));
         const who2 = order.total_rs > limit ? "the owner (it is above the approval limit)" : "a manager or the owner";
         return reply(await withNames(order, limit), `Submitted. It now waits for ${who2} to approve.`);
       }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "approve_order",
     {
+      _meta: { ui: { resourceUri: WIDGET_URI.orderCard } },
       title: "Approve a purchase order",
       description:
         "Managers and the owner only. Approves a SUBMITTED order (submitted -> approved), sets the expected delivery date from the supplier's lead time, " +
@@ -283,17 +302,24 @@ export function registerOrderTools(server: McpServer, db: Db, who: TenantContext
           word: o.po_number,
         });
         if (!gate.proceed) return gate.result as never;
-        const { order, limit } = await inShop(async (query) => {
+        // Approved HERE, in the approver's own request: guard.ts read their role
+        // from the database for this call, and approveOrder checks the status
+        // and the limit again under the order's lock.
+        const { order, limit, run } = await inShop(async (query) => {
           const s = await services.settings.get(query);
-          return { order: await approveOrder(query, who, args.po_number, s.approval_limit_rs, s.time_zone), limit: s.approval_limit_rs };
+          return { order: await approveOrder(query, who, args.po_number, s.approval_limit_rs, s.time_zone), limit: s.approval_limit_rs, run: await orderRun(query, who, args.po_number) };
         });
+        // The clock moves on to the delivery date.
+        services.waitUntil(services.clock.changed(run.runId, "approved"));
         return reply(await withNames(order, limit), `Approved.`);
       }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "reject_order",
     {
+      _meta: { ui: { resourceUri: WIDGET_URI.orderCard } },
       title: "Reject a purchase order",
       description: "Managers and the owner only. Rejects a SUBMITTED order with a reason (submitted -> rejected). Staff can then start a new draft. Staff get a 403 error.",
       inputSchema: z.object({ po_number: poNumber, reason: reason("Why, in a few words, so the person who made it knows what to change.") }),
@@ -302,14 +328,21 @@ export function registerOrderTools(server: McpServer, db: Db, who: TenantContext
     },
     async (args) =>
       guarded("reject_order", null, async () => {
-        const { order, limit } = await inShop(async (query) => ({ order: await rejectOrder(query, who, args.po_number, args.reason), limit: (await services.settings.get(query)).approval_limit_rs }));
+        const { order, limit, run } = await inShop(async (query) => ({
+          order: await rejectOrder(query, who, args.po_number, args.reason),
+          limit: (await services.settings.get(query)).approval_limit_rs,
+          run: await orderRun(query, who, args.po_number),
+        }));
+        services.waitUntil(services.clock.changed(run.runId, "rejected"));
         return reply(await withNames(order, limit), "Rejected.");
       }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "cancel_order",
     {
+      _meta: { ui: { resourceUri: WIDGET_URI.orderCard } },
       title: "Cancel a purchase order",
       description:
         "Managers and the owner only. Cancels an order that is still open (draft, submitted, approved or partly received). The record stays; " +
@@ -327,15 +360,23 @@ export function registerOrderTools(server: McpServer, db: Db, who: TenantContext
           word: o.po_number,
         });
         if (!gate.proceed) return gate.result as never;
-        const { order, limit } = await inShop(async (query) => ({ order: await cancelOrder(query, who, args.po_number, args.reason), limit: (await services.settings.get(query)).approval_limit_rs }));
+        const { order, limit, run } = await inShop(async (query) => ({
+          order: await cancelOrder(query, who, args.po_number, args.reason),
+          limit: (await services.settings.get(query)).approval_limit_rs,
+          run: await orderRun(query, who, args.po_number),
+        }));
+        // A cancelled order needs no more reminders: stop its clock.
+        services.waitUntil(services.clock.stop(run.runId));
         const sent = o.status === "approved" || o.status === "partially_received";
         return reply(await withNames(order, limit), `Cancelled.${sent ? " It was approved, so it may have been sent: tell the supplier on WhatsApp too." : ""}`);
       }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "record_delivery",
     {
+      _meta: { ui: { resourceUri: WIDGET_URI.orderCard } },
       title: "Record a delivery",
       description:
         "Records goods that arrived against an APPROVED order, many items in one call: good units received (they go on the shelf), damaged units " +
@@ -365,10 +406,12 @@ export function registerOrderTools(server: McpServer, db: Db, who: TenantContext
     },
     async (args) =>
       guarded("record_delivery", null, async () => {
-        const { result, limit } = await inShop(async (query) => {
+        const { result, limit, run } = await inShop(async (query) => {
           const s = await services.settings.get(query);
-          return { result: await recordDelivery(query, who, args.po_number, args.lines, args.note ?? "", s.time_zone), limit: s.approval_limit_rs };
+          return { result: await recordDelivery(query, who, args.po_number, args.lines, args.note ?? "", s.time_zone), limit: s.approval_limit_rs, run: await orderRun(query, who, args.po_number) };
         });
+        // Received in full: the clock ends. Partly: it keeps watching for the rest.
+        services.waitUntil(services.clock.changed(run.runId, "delivery"));
         const order = await withNames(result.order, limit);
         const claim = result.shortage_claim;
         const headline =

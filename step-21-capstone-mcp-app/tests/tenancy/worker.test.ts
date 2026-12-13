@@ -110,9 +110,12 @@ describe("no way to name another company", () => {
     expect(fake.toolQueries().filter((c) => /^\s*(INSERT|UPDATE|DELETE)/.test(c.text))).toEqual([]);
   });
 
-  it("the server offers no prompts", async () => {
-    const res = await mcp(a.token, "prompts/list");
-    expect(res.body.result?.prompts ?? []).toEqual([]);
+  it("both companies see the same four prompts, and listing them touches no data (Phase 5)", async () => {
+    const names = async (token: string) => ((await mcp(token, "prompts/list")).body.result?.prompts ?? []).map((p: { name: string }) => p.name);
+    fake.reset();
+    expect(await names(a.token)).toEqual(["subah-ka-stock-check", "weekly-reorder", "delivery-check", "closing-time-sales"]);
+    expect(await names(b.token)).toEqual(await names(a.token));
+    expect(fake.toolQueries()).toEqual([]);
   });
 });
 

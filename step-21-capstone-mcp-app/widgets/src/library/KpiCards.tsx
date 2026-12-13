@@ -1,26 +1,19 @@
-import { money } from "../shared/format";
+import { count, rs } from "../shared/format";
 import type { KpiCard } from "../shared/types";
 
-// The headline figures: a number, how it moved, and its target if there is one.
-export function KpiCards({ cards, currency }: { cards: KpiCard[]; currency: string }) {
-  const show = (value: number, kind: KpiCard["kind"]) => (kind === "money" ? money(value, currency) : value.toLocaleString("en"));
+// The headline figures: a number, a short note under it, and a mark when it needs attention.
+export function KpiCards({ cards }: { cards: KpiCard[] }) {
   return (
     <ul className="cards">
       {cards.map((c) => (
-        <li key={c.label} className="card">
+        <li key={c.label} className={`card${c.tone === "warn" ? " warn" : ""}`}>
           <span className="sub">{c.label}</span>
-          <strong>{show(c.value, c.kind)}</strong>
-          {c.change_percent !== undefined && (
-            // The sign and the word say it too, so colour is not the only signal.
-            <span className={c.change_percent < 0 ? "down" : "up"}>
-              {c.change_percent < 0 ? "▼" : "▲"} {Math.abs(c.change_percent)}% {c.change_percent < 0 ? "down" : "up"}
-            </span>
-          )}
-          {c.target !== undefined && (
-            <span className="sub">
-              {c.value >= c.target ? "Reached" : "Below"} target of {show(c.target, c.kind)}
-            </span>
-          )}
+          <strong>
+            {/* The mark and the word say it too, so colour is not the only signal. */}
+            {c.tone === "warn" && <span aria-hidden="true">⚠ </span>}
+            {c.kind === "money" ? rs(c.value) : count(c.value)}
+          </strong>
+          {c.note && <span className={c.tone === "warn" ? "tag" : "sub"}>{c.note}</span>}
         </li>
       ))}
     </ul>

@@ -15,8 +15,7 @@ import { viteSingleFile } from "vite-plugin-singlefile";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // The widget names. Each one is widgets/<name>.html + widgets/src/<name>.tsx.
-// Phase 4 adds the inventory widgets (stock table, reorder form, order card, dashboard).
-const WIDGETS: readonly string[] = [];
+const WIDGETS = ["stock-table", "reorder-form", "order-card", "dashboard"] as const;
 
 const html: Record<string, string> = {};
 

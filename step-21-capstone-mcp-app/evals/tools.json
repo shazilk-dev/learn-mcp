@@ -90,7 +90,7 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "screen": null
+    "screen": "ui://stockroom-inventory/order-card.html"
   },
   {
     "name": "cancel_order",
@@ -135,7 +135,7 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "screen": null
+    "screen": "ui://stockroom-inventory/order-card.html"
   },
   {
     "name": "find_products",
@@ -230,7 +230,7 @@
   },
   {
     "name": "get_purchase_order",
-    "description": "Shows one purchase order: its lines with prices and what has arrived, the total, its timeline (who created, submitted, approved), what the caller may do with it now, and after approval the WhatsApp link to send it. Use it when the user names an order (PO-0007) or asks about one order.",
+    "description": "Shows one purchase order: its lines with prices and what has arrived, the total, its timeline (who created, submitted, approved), what the caller may do with it now, and after approval the WhatsApp link to send it. Use it when the user names an order (PO-0007) or asks about one order. Opens the ORDER CARD screen: managers and the owner can approve or reject there (they type the order number to confirm), and after approval it has the WhatsApp button. Elsewhere the same order comes back as text.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -253,7 +253,7 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "screen": null
+    "screen": "ui://stockroom-inventory/order-card.html"
   },
   {
     "name": "get_supplier_terms",
@@ -522,7 +522,7 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "screen": null
+    "screen": "ui://stockroom-inventory/order-card.html"
   },
   {
     "name": "record_stock_count",
@@ -678,7 +678,7 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "screen": null
+    "screen": "ui://stockroom-inventory/order-card.html"
   },
   {
     "name": "remove_member",
@@ -860,7 +860,7 @@
   },
   {
     "name": "show_dashboard",
-    "description": "An overview of how the shop is doing: stock value at cost, how many products are low, out or slow, orders waiting for approval, deliveries due or late, shortages this month and the fastest-selling products. Use it for overview questions: 'dukaan kaisi chal rahi hai', 'how are we doing', 'give me a summary'.",
+    "description": "An overview of how the shop is doing: stock value at cost, how many products are low, out or slow, orders waiting for approval, deliveries due or late, shortages this month and the fastest-selling products. Use it for overview questions: 'dukaan kaisi chal rahi hai', 'how are we doing', 'give me a summary', 'aaj ka haal'. Opens the DASHBOARD screen; elsewhere the same figures come back as text. Call it for an overview even if another tool could give some of the numbers.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -872,11 +872,11 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "screen": null
+    "screen": "ui://stockroom-inventory/dashboard.html"
   },
   {
     "name": "show_stock",
-    "description": "Shows the shop's stock: units on hand, days of stock left at the current selling speed, what is on order, and a status per product (out, low = below the reorder point or fewer days left than the supplier needs to deliver, slow = over 60 days of stock or no sales). Filter: all, low (includes out), out, slow; and by supplier. Use it for any stock question: 'stock kitna hai', 'kya khatam ho raha hai', 'what is low'. For what to ORDER use suggest_reorder; for one product's detail use get_product.",
+    "description": "Shows the shop's stock: units on hand, days of stock left at the current selling speed, what is on order, and a status per product (out, low = below the reorder point or fewer days left than the supplier needs to deliver, slow = over 60 days of stock or no sales). Filter: all, low (includes out), out, slow; and by supplier. Use it for any stock question: 'stock kitna hai', 'kya khatam ho raha hai', 'what is low', 'chawal kitne bag hain'. Opens the STOCK TABLE screen (filter chips, more rows on request); elsewhere the same list comes back as text. For what to ORDER use suggest_reorder; for one product's detail use get_product; for an overview use show_dashboard.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -920,7 +920,7 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "screen": null
+    "screen": "ui://stockroom-inventory/stock-table.html"
   },
   {
     "name": "submit_order",
@@ -947,11 +947,11 @@
       "idempotentHint": false,
       "openWorldHint": false
     },
-    "screen": null
+    "screen": "ui://stockroom-inventory/order-card.html"
   },
   {
     "name": "suggest_reorder",
-    "description": "Suggests what to order now: every low or out product with a suggested quantity (enough for the supplier's lead time, the safety days and two more weeks, minus stock and what is already on order, rounded up to the pack size) and its estimated cost; plus slow movers NOT to reorder. Use it for 'kya mangwana hai', 'weekly reorder', 'what should I order'. To order, pass the chosen items to add_to_order.",
+    "description": "Suggests what to order now: every low or out product with a suggested quantity (enough for the supplier's lead time, the safety days and two more weeks, minus stock and what is already on order, rounded up to the pack size) and its estimated cost; plus slow movers NOT to reorder. Use it for 'kya mangwana hai', 'weekly reorder', 'what should I order'. Opens the REORDER FORM screen, where the user changes quantities and taps Add to order themselves. Without the screen, show the list and pass the items the user chose to add_to_order.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -970,7 +970,7 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "screen": null
+    "screen": "ui://stockroom-inventory/reorder-form.html"
   },
   {
     "name": "update_company_settings",
@@ -1058,7 +1058,7 @@
       "idempotentHint": true,
       "openWorldHint": false
     },
-    "screen": null
+    "screen": "ui://stockroom-inventory/order-card.html"
   },
   {
     "name": "whats_pending",

@@ -146,6 +146,11 @@ describe("R1 tokens: no token, a forged token, a token for another server", () =
     const sources = import.meta.glob("../src/*.ts", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
     for (const [file, text] of Object.entries(sources)) {
       const code = text.replace(/^\s*\/\/.*$/gm, "");
+      // widgets-generated.ts is the screens' built browser code (React and the MCP Apps
+      // library, which contain fetch). It runs in the chat app's sandboxed frame, never
+      // in the Worker, and holds no token; widgets/src is checked for fetch in
+      // test/widgets.test.ts. check-security.sh skips this file for the same reason.
+      if (file.endsWith("/widgets-generated.ts")) continue;
       // cimd-fetch.ts fetches a client's PUBLIC metadata document (https only, public hosts, no redirects).
       if (file.endsWith("/cimd-fetch.ts")) expect(code).not.toMatch(/authorization/i);
       // pages.ts is HTML for the sign-in pages: its fetch() runs in the person's

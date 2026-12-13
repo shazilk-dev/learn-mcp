@@ -120,7 +120,7 @@ Labels in simple English. The model answers in Roman Urdu when spoken to in Roma
 
 | Extra | Client need | Why something simpler isn't enough | Running cost | Fallback |
 | --- | --- | --- | --- | --- |
-| **Workflows** (step 13) | Manager or owner approves; deliveries are late or short; a claim was once missed | Each order has its own clock and waits on people: approval waiting (reminder after 24 h), delivery due on the supplier's lead time, late after 2 more days, and a shortage claim before the supplier's return window closes. A daily scan would have to rebuild these per-order timers and states in SQL. Before the approval is applied, the workflow re-checks the approver's current role and limit in the database. Every run carries the tenant envelope (`orgId`, `userId`, `requestId`). Reminders are written to `reminders` and shown by `whats_pending` and the dashboard | About 10 steps per order; the free plan allows 3,000 a day. $0 | Plain tools: `whats_pending`, `list_purchase_orders` |
+| **Workflows** (step 13) | Manager or owner approves; deliveries are late or short; a claim was once missed | Each order has its own clock and waits on people: approval waiting (reminder after 24 h), delivery due on the supplier's lead time, late after 2 more days, and a shortage claim before the supplier's return window closes. A daily scan would have to rebuild these per-order timers and states in SQL. **Decided 2026-12-13: the approval is applied in the approver's own request** (guard.ts reads their role from the database for that call; `approveOrder` checks the status and the limit under the order's lock), so the WhatsApp link comes back at once. The workflow is only each order's **clock**: it reads the order row after every wait and writes reminders as the service identity `service:order-reminders`; it never acts for a person. Every run carries the tenant envelope (`orgId`, `userId`, `requestId`) and checks it against the order row (company, submitter, run id) before doing anything. The shortage claim is opened by `record_delivery` itself, with the return deadline. Reminders are written to `reminders` and shown by `whats_pending` and the dashboard | About 10 steps per order; the free plan allows 3,000 a day. $0 | Plain tools: `whats_pending`, `list_purchase_orders` |
 | **Resources and prompts** (step 3) | Supplier terms live in chats and memory; staff want ready-made questions in Roman Urdu or simple English | Resources give each supplier's terms and the catalog as readable data, private to the company (`cacheScope: "private"`). Prompts give ready-made questions: "Subah ka stock check", "Weekly reorder", "Delivery check", "Closing time sales". A help text alone can't be picked from the client's menu | $0 | ChatGPT does not show prompts: the same data comes from `get_supplier_terms`, `find_products`, and `whats_pending` |
 
 ### 2.7 Extras left out (one line each)
@@ -269,29 +269,42 @@ What changed from the plan, and why:
 Commit: `src/`, `test/`, `tests/`, `evals/tools.json`, `PLAN.md` · message `step-21: core inventory and purchase-order tools [skip deploy]`
 
 ### Phase 4: Widgets
-Status: `not started`
+Status: `in progress` (built and tested 2026-12-13; waiting for my look at the preview)
 
-- [ ] The four widgets in 2.5, reusing the step 19 library.
-- [ ] Tool and widget descriptions written so the model picks the right screen from intent (stock question → table, "kya mangwana hai" → reorder form, an order → card, "dukaan kaisi chal rahi hai" → dashboard).
-- [ ] Widget preview at 360 px and desktop, in light and dark themes.
-- [ ] Widget tests and a payload-size check.
+- [x] The four widgets in 2.5, reusing the step 19 library.
+- [x] Tool and widget descriptions written so the model picks the right screen from intent (stock question → table, "kya mangwana hai" → reorder form, an order → card, "dukaan kaisi chal rahi hai" → dashboard).
+- [x] Widget preview at 360 px and desktop, in light and dark themes. (Claude checked every scenario with screenshots from headless Chrome, including clicks: approve with a wrong and a right confirmation word, add to order, a refused add, a filter chip. My own look is still owed.)
+- [x] Widget tests and a payload-size check.
 
 Done when: `npm run build:widgets` and tests pass, and the preview looks right at 360 px (I check it).
-My manual steps: look at the preview.
-Commit: `widgets/`, `src/widgets*`, related tests · message `step-21: stock, reorder, order and dashboard widgets [skip deploy]`
+My manual steps: look at the preview: `npm run preview:widgets`, then open http://localhost:4173/?widget=stock-table&scenario=normal&w=360 and click through the scenario links (add `&theme=dark`, or drop `&w=360` for desktop).
+
+Result 2026-12-13: `build:widgets` builds 4 pages (468 to 473 KB each, like step 20's); `typecheck` passes; `test:worker` 138 tests in 10 files (widgets 23, was 6); `test:sql` 135; `check:architecture` and `check:security` pass. No cloud resource touched.
+- **Screens and tools:** stock table ← `show_stock`; reorder form ← `suggest_reorder`; dashboard ← `show_dashboard`; order card ← every tool that answers with an order (`get_purchase_order`, `update_order_line`, `submit_order`, `approve_order`, `reject_order`, `cancel_order`, `record_delivery`). Linked with `registerAppTool`, which sets the standard `_meta.ui.resourceUri` and the older key, then calls `registerTool`, so the guard still wraps every tool. The server's instructions map intent to the four screens.
+- **What each screen does:** the stock table re-calls `show_stock` from its filter chips and "Show more". The reorder form has editable quantities and one "Add N to order" tap (`add_to_order`, skus and quantities only; a ref stops a double tap; an unknown outcome does not unlock, so nothing is added twice); after adding it tells the model with `updateModelContext`. The order card shows Approve and Reject only from the server's `you_can`; approving asks the person to type the PO number (in the chat app's own form if it has one, otherwise in the card, with the sealed token); WhatsApp opens through the standard `openLink`, and only for an `https://wa.me` link. The dashboard shows six figure cards, the fastest sellers and what needs attention.
+- **Tests (`test/widgets.test.ts`):** which tool opens which screen (exactly 10), descriptions and instructions name the screens with English and Roman Urdu intent and keep a text answer, resources self-contained and under 600 KB, the same page for every company, every preview sample passes the server's own Zod output schema (the output schemas are now exported), the real tools' answers pass the widgets' checks, 100 stock rows or a 100-line order stay under 40 KB, source rules (no HTML from text, no `<form>`, no company or user id, no `fetch`, links checked before opening, buttons only from `you_can`), and the helpers.
+
+What changed from the plan, and why:
+- **Found by looking at the screenshots:** at 360 px the two cooking-oil bars both read "Sunrise Cooking Oi…", so the bar chart now puts each name on its own line above its bar; "Orange = running low" was wrong in dark mode (the colour is yellow there), so low bars get a ⚠ mark instead; product names were grey like column headers; "18 piece" now reads "18 pieces"; the WhatsApp hint showed even when there was no button.
+- The order card is opened by seven tools, not only `get_purchase_order`, so approving or recording a delivery in chat also shows the card. Cancel stays a chat action (no button): it is destructive and the plan only asked for approve and reject.
+- Unused library pieces from step 20 (progress bar, column chart, month labels) were removed. The security test skips `widgets-generated.ts` (the pages' built browser code contains `fetch` from React and the MCP Apps library; it runs in the host's sandboxed frame, never in the Worker), as `check-security.sh` already did. `evals/tools.json` updated (10 screens, 4 descriptions).
+- Still to prove in real clients (Phase 8): whether Claude and ChatGPT pass `toolInfo` (without it, a model-started approval asks the person to type the number in the chat instead of the card), and whether a host shows its own confirmation form for a call that starts inside a widget.
+Commit: `widgets/`, `scripts/build-widgets.ts`, `scripts/preview-widgets.ts`, `src/widgets.ts`, `src/stock-tools.ts`, `src/order-tools.ts`, `src/server.ts`, `test/widgets.test.ts`, `test/security.test.ts`, `evals/tools.json`, `PLAN.md` · message `step-21: stock, reorder, order and dashboard widgets [skip deploy]`
 
 ### Phase 5: Extras
-Status: `not started`
+Status: `built and tested 2026-12-13` (not committed yet)
 
-- [ ] `PurchaseOrderWorkflow`: submitted → wait for approval (24 h reminder, repeat up to 3 times) → re-check approver's current role and limit → approved (WhatsApp link) → sleep until due → `delivery_due` reminder → wait 2 days → `delivery_overdue` → on delivery, a shortage creates a `shortage_claim` reminder with the return deadline. Rejection or cancel ends it. Instance id from the tenant helper.
-- [ ] Tests (Workflow test helpers): the full happy path, timeouts writing reminders, a manager **demoted mid-run** cannot approve, a **removed** user's approval is refused with a recorded reason, the envelope is re-checked.
-- [ ] Resources: supplier terms (template) and catalog, `cacheScope: "private"`; cross-tenant resource tests.
-- [ ] Prompts: "Subah ka stock check", "Weekly reorder", "Delivery check", "Closing time sales", in simple English with Roman Urdu titles.
-- [ ] If building an extra shows it isn't needed after all, stop and tell me, and update 2.6 and 2.7.
+- [x] `PurchaseOrderWorkflow` as the order's clock (2.6, approval in the request): check the envelope against the order row → wait for a decision (24 h, reminder, 3 times, then 27 days quietly) → rejected or cancelled ends it → sleep until the expected day 10:00 in the shop's time zone (skipped when already past) → `delivery_due` → wait 2 days → `delivery_overdue` → keep watching in 2-day windows (about 2 weeks) → received in full or cancelled ends it. Tools wake it with an `order_changed` event (approve, reject, delivery) or stop it (cancel), after their own commit and best effort. Run id `org-<orgId>-po-<poId>` from `poRunId` in tenant.ts, kept on the order row. Files: `src/order-clock.ts` (rules and SQL), `src/order-workflow.ts`, `src/order-runs.ts`.
+- [x] Tests (`test/order-clock.test.ts`, 15, real Workflow with introspection): the full path with reminders, a part delivery, a future due day, rejection, an event that the order row doesn't back (ignored), a month with no decision, a Neon failure retried with one reminder, a forged envelope, another company's envelope, a stale run id, bad params. Tools' side: submit starts the run with the envelope keys `orgId, requestId, userId` only; approve, reject and delivery wake it; cancel stops it; a **demoted** manager's approval is refused with nothing saved and no event; a **removed** person gets 401; a broken clock never breaks the tool and logs no details. SQL (`test/sql/clock.test.ts`, 12): run id on the order, clock reads (due time in Asia/Karachi), reminders open-or-refresh with a service audit row, cross-tenant refusals.
+- [x] Resources: `stockroom://suppliers/{id}` (list = this company's suppliers) and `stockroom://catalog`, `cacheScope: "private"`, ttl 0; another company's id reads exactly like a missing one. Cross-tenant tests in `tests/tenancy/resources.test.ts`.
+- [x] Prompts: `subah-ka-stock-check`, `weekly-reorder`, `delivery-check`, `closing-time-sales` (Roman Urdu titles, simple English inside, answer in my language). The old "no prompts" tenancy test now checks both companies see the same four and no data is read.
+- [x] Both extras are still needed (nothing to change in 2.7).
 
-Done when: all tests green, including demotion and removal mid-run.
+Done when: all tests green, including demotion and removal. ✔ typecheck, 159 Worker tests, 147 SQL tests, check:architecture and check:security green (2026-12-13).
+
+Known limit (for Phase 6 or the handover): no tool closes a shortage claim yet; it stays on `whats_pending` until its deadline passes.
 My manual steps: none.
-Commit: `src/`, `test/` · message `step-21: purchase-order workflow, resources and prompts [skip deploy]`
+Commit: Phase 4 was not committed before Phase 5 started, and both phases changed `src/order-tools.ts` and `src/server.ts`, so phases 4 and 5 go in **one commit**: everything changed under `step-21-capstone-mcp-app/` · message `step-21: widgets, purchase-order workflow, resources and prompts [skip deploy]`
 
 ### Phase 6: Safety and proof
 Status: `not started`
@@ -449,7 +462,9 @@ Core rows: remote server and tools (3) · sign-in, many companies (1, 2, 7) · t
 - **2026-12-13** I read the Learn first lessons (Phase 0 done). Defence videos deferred (Phase 0b). Phase 1 done: step 20 copied, renamed, sales/billing/KV/DO/Queue code removed, shared tier only, tests adapted; typecheck, 116 worker tests, check:architecture and check:security green. No cloud resources touched.
 - **2026-12-13** Phase 1 committed (1c00c18). Phase 2 done: 6 migrations, seed for both demo companies, 106 SQL tests green in a local Postgres 17 container. The concurrency test found a deadlock (fixed with `FOR NO KEY UPDATE`); the role test found the per-schema default-privileges revoke did nothing (fixed with the global form). Settings fields replaced (approval limit, time zone, safety days). No cloud resources touched.
 - **2026-12-13** Phase 2 committed (fd2dc67). Phase 3 done: 21 inventory tools in store modules plus tool files; three shop roles (owner/manager/staff) enforced from tool-policy in guard.ts; 125 Worker tests, 135 SQL tests (29 new tool tests incl. cross-tenant and a two-connection draft race), architecture and security checks green. Tests found 3 bugs (price list "Rs 2,550" split, order status vs confirmation status clash, GROUP BY on a composite key), all fixed. No cloud resources touched.
+- **2026-12-13** Phase 3 committed (2bb3c1f). Phase 4 built: four widgets (stock table, reorder form, order card, dashboard) on 10 tools; 138 Worker tests (23 widget tests), 135 SQL tests, checks green. Screenshots at 360 px and desktop, light and dark, with clicks, found 5 display problems, all fixed. Waiting for my own look at the preview. No cloud resources touched.
+- **2026-12-13** Phase 5 built (Phase 4 still uncommitted, so one commit for both). Decided: approval stays in the approver's request; the Workflow is each order's clock and writes reminders as `service:order-reminders`. Added the clock, the run helper, two resources and four prompts. 159 Worker tests (15 clock, 6 resource), 147 SQL tests (12 new), checks green. No cloud resources touched.
 
 ---
 
-**Next action:** Me: review and commit Phase 3 in GitHub Desktop (files and message in the Phase 3 section). Then say "start Phase 4" (the four widgets). Docker Desktop with container `s21-pg` is needed for `npm run test:sql`.
+**Next action:** Me: look at the widget preview (`npm run preview:widgets`, link in the Phase 4 section). If it looks right, commit phases 4 and 5 together in GitHub Desktop (files and message in the Phase 5 section), then say "start Phase 6" (safety and proof). Docker Desktop with container `s21-pg` is needed for `npm run test:sql`.

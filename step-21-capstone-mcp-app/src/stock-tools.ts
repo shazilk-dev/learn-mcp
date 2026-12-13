@@ -1,4 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
+import { registerAppTool } from "@modelcontextprotocol/ext-apps/server";
 import { z } from "zod";
 import type { Db, Query } from "./db";
 import { confirmationFields, confirmationInput } from "./confirm";
@@ -10,6 +11,7 @@ import type { Services } from "./server";
 import { findProducts, previewCount, productDetail, recordCount, recordStockOut, stockRows, todayIn, type StockRow } from "./stock";
 import type { TenantContext } from "./tenant";
 import type { ToolHelpers } from "./tool-helpers";
+import { WIDGET_URI } from "./widgets";
 
 // ---------------------------------------------------------------------------
 // The stock tools: what is on the shelf, what to order, how the shop is doing,
@@ -49,6 +51,52 @@ const stockLine = (r: StockRow): z.infer<typeof stockLineOut> => ({
   ...(r.supplier ? { supplier: r.supplier } : {}),
 });
 
+// The results the screens read (exported so test/widgets.test.ts can check the
+// preview's sample data against them: the widget and the server can't drift).
+export const showStockOut = z.object({
+  counts: z.object({ products: z.number(), out: z.number(), low: z.number(), slow: z.number(), ok: z.number() }),
+  total: z.number().describe("Products matching the filter."),
+  items: z.array(stockLineOut),
+});
+
+export const reorderOut = z.object({
+  reorder: z.array(
+    z.object({
+      sku: z.string(),
+      name: z.string(),
+      unit: z.string(),
+      status: z.enum(["low", "out"]),
+      on_hand: z.number(),
+      on_order: z.number(),
+      avg_daily_sales: z.number(),
+      days_of_cover: z.number().optional(),
+      suggested_qty: z.number(),
+      pack_size: z.number(),
+      unit_cost_rs: z.number().optional(),
+      estimated_cost_rs: z.number().optional(),
+      supplier: z.string().optional(),
+      why: z.string(),
+    }),
+  ),
+  slow: z.array(z.object({ sku: z.string(), name: z.string(), unit: z.string(), on_hand: z.number(), days_of_cover: z.number().optional(), advice: z.string() })),
+  estimated_total_rs: z.number(),
+});
+
+export const dashboardOut = z.object({
+  stock_value_rs: z.number(),
+  products: z.number(),
+  low: z.number(),
+  out: z.number(),
+  slow: z.number(),
+  orders_waiting_approval: z.number(),
+  waiting_value_rs: z.number(),
+  deliveries_due: z.number(),
+  deliveries_late: z.number(),
+  shortages_this_month: z.object({ units_short: z.number(), units_damaged: z.number(), orders: z.number() }),
+  fastest_movers: z.array(z.object({ sku: z.string(), name: z.string(), unit: z.string(), sold_last_28_days: z.number(), on_hand: z.number(), status: z.enum(STATUS) })),
+  needs_attention: z.array(z.object({ sku: z.string(), name: z.string(), unit: z.string(), on_hand: z.number(), status: z.enum(STATUS) })),
+});
+
 const lineText = (l: z.infer<typeof stockLineOut>) =>
   `- ${l.sku} ${l.name}: ${l.on_hand} ${l.unit}${l.days_of_cover !== undefined ? `, ${l.days_of_cover} days left` : ""}${l.on_order ? `, ${l.on_order} on order` : ""} [${l.status}]`;
 
@@ -56,25 +104,24 @@ export function registerStockTools(server: McpServer, db: Db, who: TenantContext
   const { asCompany, guarded } = helpers;
   const inShop = <T>(work: (query: Query) => Promise<T>) => db.forTenant(who.orgId, work);
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "show_stock",
     {
+      _meta: { ui: { resourceUri: WIDGET_URI.stockTable } },
       title: "Show stock",
       description:
         "Shows the shop's stock: units on hand, days of stock left at the current selling speed, what is on order, and a status per product " +
         "(out, low = below the reorder point or fewer days left than the supplier needs to deliver, slow = over 60 days of stock or no sales). " +
         "Filter: all, low (includes out), out, slow; and by supplier. Use it for any stock question: 'stock kitna hai', 'kya khatam ho raha hai', " +
-        "'what is low'. For what to ORDER use suggest_reorder; for one product's detail use get_product.",
+        "'what is low', 'chawal kitne bag hain'. Opens the STOCK TABLE screen (filter chips, more rows on request); elsewhere the same list comes back as text. " +
+        "For what to ORDER use suggest_reorder; for one product's detail use get_product; for an overview use show_dashboard.",
       inputSchema: z.object({
         filter: z.enum(["all", "low", "out", "slow"]).default("all").describe("all (default), low (low and out), out, or slow."),
         supplier: supplierName.optional().describe("Only products whose preferred supplier is this one."),
         ...page,
       }),
-      outputSchema: z.object({
-        counts: z.object({ products: z.number(), out: z.number(), low: z.number(), slow: z.number(), ok: z.number() }),
-        total: z.number().describe("Products matching the filter."),
-        items: z.array(stockLineOut),
-      }),
+      outputSchema: showStockOut,
       annotations: readOnly,
     },
     async (args) =>
@@ -158,37 +205,19 @@ export function registerStockTools(server: McpServer, db: Db, who: TenantContext
       }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "suggest_reorder",
     {
+      _meta: { ui: { resourceUri: WIDGET_URI.reorderForm } },
       title: "Suggest what to order",
       description:
         "Suggests what to order now: every low or out product with a suggested quantity (enough for the supplier's lead time, the safety days and two " +
         "more weeks, minus stock and what is already on order, rounded up to the pack size) and its estimated cost; plus slow movers NOT to reorder. " +
-        "Use it for 'kya mangwana hai', 'weekly reorder', 'what should I order'. To order, pass the chosen items to add_to_order.",
+        "Use it for 'kya mangwana hai', 'weekly reorder', 'what should I order'. Opens the REORDER FORM screen, where the user changes quantities and " +
+        "taps Add to order themselves. Without the screen, show the list and pass the items the user chose to add_to_order.",
       inputSchema: z.object({ supplier: supplierName.optional().describe("Only this supplier's products.") }),
-      outputSchema: z.object({
-        reorder: z.array(
-          z.object({
-            sku: z.string(),
-            name: z.string(),
-            unit: z.string(),
-            status: z.enum(["low", "out"]),
-            on_hand: z.number(),
-            on_order: z.number(),
-            avg_daily_sales: z.number(),
-            days_of_cover: z.number().optional(),
-            suggested_qty: z.number(),
-            pack_size: z.number(),
-            unit_cost_rs: z.number().optional(),
-            estimated_cost_rs: z.number().optional(),
-            supplier: z.string().optional(),
-            why: z.string(),
-          }),
-        ),
-        slow: z.array(z.object({ sku: z.string(), name: z.string(), unit: z.string(), on_hand: z.number(), days_of_cover: z.number().optional(), advice: z.string() })),
-        estimated_total_rs: z.number(),
-      }),
+      outputSchema: reorderOut,
       annotations: readOnly,
     },
     async (args) =>
@@ -210,29 +239,19 @@ export function registerStockTools(server: McpServer, db: Db, who: TenantContext
       }),
   );
 
-  server.registerTool(
+  registerAppTool(
+    server,
     "show_dashboard",
     {
+      _meta: { ui: { resourceUri: WIDGET_URI.dashboard } },
       title: "Shop dashboard",
       description:
         "An overview of how the shop is doing: stock value at cost, how many products are low, out or slow, orders waiting for approval, deliveries " +
         "due or late, shortages this month and the fastest-selling products. Use it for overview questions: 'dukaan kaisi chal rahi hai', " +
-        "'how are we doing', 'give me a summary'.",
+        "'how are we doing', 'give me a summary', 'aaj ka haal'. Opens the DASHBOARD screen; elsewhere the same figures come back as text. " +
+        "Call it for an overview even if another tool could give some of the numbers.",
       inputSchema: z.object({}),
-      outputSchema: z.object({
-        stock_value_rs: z.number(),
-        products: z.number(),
-        low: z.number(),
-        out: z.number(),
-        slow: z.number(),
-        orders_waiting_approval: z.number(),
-        waiting_value_rs: z.number(),
-        deliveries_due: z.number(),
-        deliveries_late: z.number(),
-        shortages_this_month: z.object({ units_short: z.number(), units_damaged: z.number(), orders: z.number() }),
-        fastest_movers: z.array(z.object({ sku: z.string(), name: z.string(), unit: z.string(), sold_last_28_days: z.number(), on_hand: z.number(), status: z.enum(STATUS) })),
-        needs_attention: z.array(z.object({ sku: z.string(), name: z.string(), unit: z.string(), on_hand: z.number(), status: z.enum(STATUS) })),
-      }),
+      outputSchema: dashboardOut,
       annotations: readOnly,
     },
     async () =>
