@@ -1,0 +1,400 @@
+# Step 21 plan: Stockroom Inventory for Noor Traders
+
+> **Read this first, every session.**
+> 1. Read this whole file before doing anything, then work on **one phase at a time**, in order.
+> 2. Tick a task `[x]` only when it is **verified** (a command passed, a page loaded, a person confirmed). Never tick on "should work".
+> 3. Update this file **after every task**: the tick, the phase status, the session log and the **Next action** line at the bottom.
+> 4. End every phase with the files to commit and a commit message that ends in `[skip deploy]`. I (the learner) review, commit, tag and push in GitHub Desktop. Claude never commits, pushes or tags.
+> 5. Risky actions (deploy, secrets, remote database writes, deletes, anything public) need my approval each time.
+
+Status key: `not started` · `in progress` · `blocked` · `done`
+
+---
+
+## 1. The client and what is true about it
+
+**Brief.** Noor Traders, a small grocery wholesaler and retailer in Pakistan. Prices in PKR. This brief was **written by AI as a practice client**. It is not a real company and not a real interview.
+
+**Client confirmation (what really happened).** My brother Abdullah played the shop owner. He reviewed the prepared list below and confirmed it. CLIENT.md must say exactly that. It must **not** call this a 30-minute interview, and must **not** present these lines as his own quotes.
+
+Confirmed list:
+- Grocery wholesale and retail: owner, 1 manager, 3 staff, about 300 products.
+- Paper register, some Excel, orders on WhatsApp. Sales are entered at closing time.
+- Cooking oil ran out; one tea brand was over-ordered. Register and shelf often differ.
+- Staff list what is needed; manager or owner approves; order goes on WhatsApp.
+- Deliveries are sometimes late or short, and a claim was once missed.
+- Supplier terms are in chats and memory. Price lists come as Excel or CSV, a few times a month.
+- Android phones; Roman Urdu or simple English. Ready-made questions would help.
+- Budget Rs 3,000 to 5,000 a month. No paid AI plan today.
+- Must work: low stock, many sales in one message, approve an order, record a short delivery, no other shop's data visible.
+
+Not needed (from the brief): company single sign-on, own database, online card checkout, public directory listing.
+
+**Honesty rules.** CLIENT.md holds only what Abdullah said, confirmed or did. Demo feedback and acceptance results are written only after he really tries the app. Nothing in NOTES.md or CLIENT.md may claim a test or result that did not happen.
+
+---
+
+## 2. Decisions
+
+### 2.1 Stack and versions
+- Start from a copy of my step 20 code (README prompt 1), then remove everything sales-specific (prompt 3).
+- Keep step 20's **exact pinned versions**, proven together by 412 tests: `agents` 0.34.1, `@modelcontextprotocol/server` 2.4.0, `@modelcontextprotocol/ext-apps` 2.0.4, `better-auth` 1.7.29 (+ `@better-auth/mcp`, `oauth-provider`, `cimd`), `zod` 4.6.7, `cf` 1.0.0, `@cloudflare/vite-plugin` 2.0.2, `@cloudflare/vitest-plugin` 1.11.2, TypeScript 7.0.2, Vitest 5.1.2, React 19.3.1, `pg` 8.23.1.
+  - Checked 2026-12-13: newer exist (agents 0.36.0, server 2.5.0, better-auth 1.7.30, cf 1.1.0). `agents` 0.36.0 still peers `@modelcontextprotocol/server` 2.4.0. Reason to stay: the capstone grades judgment, not upgrades, and the set is proven.
+  - Removed: `stripe` (no billing).
+- `compatibilityDate`: the newest date the installed workerd accepts (step 18 found it rejects dates past 2026-12-11).
+
+### 2.2 Tenants and roles
+- **Shared tables with row-level security** for every company. No enterprise tier (brief: no own database).
+- Two sample companies: **Noor Traders (demo)** and **Karachi Kiryana (demo)**, for the cross-tenant suite.
+- The company comes only from the verified token. No tool, resource or prompt takes a company or user id.
+- Roles from Better Auth's organization plugin, re-checked against the database on every request:
+
+| Shop role | Better Auth role | Can do |
+| --- | --- | --- |
+| Staff | `member` | See stock and orders, add to an order, submit an order, record sales, deliveries and stock counts |
+| Manager | `admin` | Staff rights, plus approve or reject orders up to the company's approval limit, cancel orders, edit products and suppliers, import price lists |
+| Owner | `owner` | Everything, including approving above the limit, company settings and members |
+
+### 2.3 Tables (Neon, 3NF, fresh migrations from 0001)
+Money is stored as whole **paisa** (`bigint`), so no rounding errors. Every business table has `org_id`, forced RLS with `USING` and `WITH CHECK` on `current_setting('app.tenant_id', true)`, a connector role without `BYPASSRLS`, and the company in every key.
+
+| Table | Holds |
+| --- | --- |
+| `tenants` | company id, tier (always `shared` here) |
+| `company_settings` | approval limit (paisa), time zone `Asia/Karachi`, low-stock safety days |
+| `products` | sku, name, category, unit (bag, kg, carton, piece), reorder point, active |
+| `suppliers` | name, WhatsApp number (+92, validated), payment days, return window days, return terms text, lead time days, notes |
+| `supplier_products` | supplier, product, supplier sku, pack size, current unit cost |
+| `price_list_imports` | who imported which supplier's list, when, rows applied and rejected |
+| `stock_movements` | insert-only rows: product, quantity change, kind (`sale`, `damage`, `own_use`, `receipt`, `count_adjust`, `return_to_supplier`, `opening`), reference, who, when |
+| `stock_on_hand` (view) | sum of movements per product |
+| `stock_counts`, `stock_count_lines` | a shelf count: expected vs counted per product (register vs shelf) |
+| `purchase_orders` | number, supplier, status (`draft`, `submitted`, `approved`, `rejected`, `partially_received`, `received`, `cancelled`), who created, submitted, approved, expected delivery date, workflow instance id. One open draft per supplier per company (unique partial index) |
+| `purchase_order_lines` | product, quantity ordered, unit cost (snapshot), quantity received |
+| `deliveries`, `delivery_lines` | received, damaged and short quantities per line |
+| `reminders` | order, kind (`approval_pending`, `delivery_due`, `delivery_overdue`, `shortage_claim`), due at, resolved at |
+| `order_counters` | per-company purchase-order numbers |
+| `audit_log` | from step 16: who did what, no arguments or personal data |
+
+**Stock never goes below zero (change 1).** `record_stock_out` locks the products it touches (`SELECT ... FOR UPDATE` inside the company's transaction), computes on hand, and refuses the **whole call** if any line would go negative, listing each bad line with its current stock. A database check backs it up. A concurrency test sends two stock-outs for the same product at once and proves the total never goes below zero.
+
+### 2.4 Tools
+All tools: Zod 4 `z.object` input and output schemas, correct annotations, structured content plus a short text summary, recoverable errors, role check from `tool-policy`, an audit row.
+
+| Tool | Who | Annotations | Notes |
+| --- | --- | --- | --- |
+| `show_stock` | all | read-only | filter: all, low, out, slow; supplier. Opens the **stock table** |
+| `find_products` | all | read-only | search by name or sku, paginated |
+| `get_product` | all | read-only | stock, days of cover, supplier prices, recent movements |
+| `get_supplier_terms` | all | read-only | payment and return terms (also the fallback for resources) |
+| `suggest_reorder` | all | read-only | fast = days of cover below lead time + safety days; slow = over 60 days of cover, marked "don't reorder". Opens the **reorder form** |
+| `list_purchase_orders` | all | read-only | by status, paginated |
+| `get_purchase_order` | all | read-only | opens the **purchase-order card** |
+| `show_dashboard` | all | read-only | opens the **KPI dashboard** |
+| `whats_pending` | all | read-only | approvals waiting, deliveries due or late, open shortage claims (from `reminders`) |
+| `add_to_order` | all | write | many items in one call; adds to the supplier's open draft or creates it |
+| `update_order_line` | all | write | change or remove (qty 0) a line on a draft |
+| `submit_order` | all | write | draft → submitted; starts the workflow |
+| `approve_order` | manager, owner | write | confirm first (elicitation, two-call fallback); checks the approval limit; returns a WhatsApp link |
+| `reject_order` | manager, owner | write | with a reason |
+| `cancel_order` | manager, owner | destructive | confirm first; stops the workflow |
+| `record_stock_out` | all | write | **many items in one call** (up to 100): sales at closing time, damage, own use. Never below zero |
+| `record_stock_count` | all | write | **many items in one call**; shows register vs shelf differences; confirm first when a difference is large |
+| `record_delivery` | all | write | **many items in one call** against an order; records short and damaged quantities; a short delivery creates a shortage claim with the supplier's return deadline |
+| `import_price_list` | manager, owner | write | CSV text; `preview` reports failed rows, `apply` writes in one transaction after confirmation |
+| `save_product`, `save_supplier` | manager, owner | write | add or edit |
+| `list_company_members`, `invite_member`, `remove_member`, `get_company_settings`, `update_company_settings` | owner (list: all) | as in step 20 | kept from step 20 |
+
+Batch tools are **all or nothing**: if one line is wrong (unknown sku, negative result, duplicate), nothing is written and the error lists every bad line, so the model can fix and retry.
+
+### 2.5 Widgets (MCP Apps, React, phone width first, 360 px)
+1. **Stock table**: on hand, days of cover, status chips (low, out, slow).
+2. **Reorder form**: suggested quantities you can edit, then "Add to order" (calls `add_to_order`).
+3. **Purchase-order card**: lines, totals, status timeline, approve and reject buttons only for roles that may use them, the WhatsApp send link after approval.
+4. **KPI dashboard**: stock value at cost, items low or out, orders waiting for approval, deliveries due or late, shortages this month, fastest movers.
+
+Labels in simple English. The model answers in Roman Urdu when spoken to in Roman Urdu. Each tool also returns a text summary, so a client without widgets still works.
+
+### 2.6 Extras chosen
+
+| Extra | Client need | Why something simpler isn't enough | Running cost | Fallback |
+| --- | --- | --- | --- | --- |
+| **Workflows** (step 13) | Manager or owner approves; deliveries are late or short; a claim was once missed | Each order has its own clock and waits on people: approval waiting (reminder after 24 h), delivery due on the supplier's lead time, late after 2 more days, and a shortage claim before the supplier's return window closes. A daily scan would have to rebuild these per-order timers and states in SQL. Before the approval is applied, the workflow re-checks the approver's current role and limit in the database. Every run carries the tenant envelope (`orgId`, `userId`, `requestId`). Reminders are written to `reminders` and shown by `whats_pending` and the dashboard | About 10 steps per order; the free plan allows 3,000 a day. $0 | Plain tools: `whats_pending`, `list_purchase_orders` |
+| **Resources and prompts** (step 3) | Supplier terms live in chats and memory; staff want ready-made questions in Roman Urdu or simple English | Resources give each supplier's terms and the catalog as readable data, private to the company (`cacheScope: "private"`). Prompts give ready-made questions: "Subah ka stock check", "Weekly reorder", "Delivery check", "Closing time sales". A help text alone can't be picked from the client's menu | $0 | ChatGPT does not show prompts: the same data comes from `get_supplier_terms`, `find_products`, and `whats_pending` |
+
+### 2.7 Extras left out (one line each)
+- **Company sign-in (SSO):** the brief says not needed; 5 people sign in with their own accounts.
+- **Enterprise tier:** the brief says no own database.
+- **Search by meaning (pgvector):** supplier terms are short structured fields, not documents.
+- **Fast, slightly stale data (KV):** at this size, settings are read inside the same transaction; a cache adds nothing.
+- **Know-how (Skills):** the reorder rule is a fixed calculation, better as a tested tool than as instructions.
+- **Consistent per-user state (Durable Objects):** a draft order is a business record, so it is a Neon row kept correct by transactions.
+- **Background work (Queues):** a price list of a few hundred rows fits in one transaction, with failed rows reported.
+- **Tasks:** the month-end stock value of 300 products is one fast query.
+- **Events:** client support is still rolling out, and `whats_pending` covers the need.
+- **Self-serve billing:** a single client is invoiced monthly; the brief says no card checkout.
+- **Directory listing:** the brief says not needed.
+
+### 2.8 Where it runs
+- **Cloudflare account 4** (`97d8e19e8ffe556f64b1b7b565484a93`, subdomain `akn-shazil-4`). Checked 2026-12-13: Hyperdrive 6/10 and D1 3/10 used. Step 21 adds 2 of each.
+  - Production: Worker `learn-mcp-step-21`, D1 `learn-mcp-step-21-auth`, Hyperdrive `learn-mcp-step-21` (caching off).
+  - Staging: Worker `learn-mcp-step-21-staging`, D1 `learn-mcp-step-21-staging-auth`, Hyperdrive `learn-mcp-step-21-staging` (caching off).
+  - Modes in `cloudflare.config.ts` (step 18 pattern). No KV, no Queues, no Durable Objects. One Workflow `learn-mcp-step-21-purchase-orders` (and `-staging`).
+- **Neon:** a new project `stockroom-inventory` in AWS Singapore, branches `production` (root) and `staging`. Local SQL tests run in a throwaway Postgres container.
+- **CI/CD:** `.github/workflows/step-21.yml`: tests and the eval gate on every push; `main` deploys staging, then smoke and the cross-tenant e2e suite; production waits for approval in a GitHub Environment. `[skip deploy]` skips deploys.
+- **Never delete** any earlier Worker, D1, Hyperdrive config or Neon branch. Every step's URL must stay live.
+
+### 2.9 Price (provisional until Phase 0, change 4)
+- Running cost: $0 on free plans for one shop. As a product, Stockroom runs all shops on Workers Paid ($5 a month) and Neon Launch ($0.106 per CU-hour, no minimum), about $10 to $15 a month for about 20 shops, so about Rs 300 per shop at an assumed Rs 280 per dollar.
+- Proposed: **Rs 3,500 a month** for up to 5 users and 500 products, plus a **Rs 10,000 one-time setup** (loading products and suppliers, training). Assumption until checked.
+- Value: one day without cooking oil, or one missed short-delivery claim, costs more than a month's fee.
+- **Open:** Noor Traders has no paid AI plan. Phase 0 checks which Claude and ChatGPT plans can use a custom connector with widgets. If the free plans can't, the price must include or state the AI plan cost per seat, and the plan may need a "one shared paid seat" option. Correct this section then.
+
+---
+
+## 3. Phases
+
+### Phase 0: Prep and checks
+Status: `not started`
+
+- [ ] Sync the fork with upstream in GitHub Desktop (my fork is 10 commits behind; deadline now 17 Jan 2027). *(me)*
+- [ ] Update the deadline in my CLAUDE.local.md to 17 Jan 2027. *(me, or Claude if I ask)*
+- [ ] **Change 4:** check, from official help pages, which **Claude** plans (Free, Pro, Team) and which **ChatGPT** plans (Free, Go, Plus, Business) can add a custom remote MCP connector, and whether MCP Apps widgets show on each, on web and on the **Android** apps. Record the sources and dates here.
+- [ ] Correct the price in 2.9 from that check.
+- [ ] Check Cloudflare Workflows limits: the longest `waitForEvent` timeout, `step.sleep` limits, and the characters allowed in an instance id. Record the source.
+- [ ] Check the current PKR to USD rate on the day and record it with its source.
+- [ ] **Change 5:** find out how a defence link added after a step's tag reaches the grader. Known so far: SUBMITTING.md section 9 says the grader reviews code **at the `step-NN-done` tag**, and section 10 says put the link in that step's NOTES.md and the latest defence link in the form. My rule: never move a pushed tag; a fix after tagging gets `step-NN-done-v2`. Check whether the README or SUBMITTING.md says the grader reads a `-v2` tag. If nothing says so, I create a question issue in panaversity/learn-mcp (question only, no work, no secrets). Record the answer here.
+- [ ] Read the Learn first lessons (17.5, 20.15, 18.9, 19.7, Lab 20b). *(me)*
+
+Done when: every check above has a source and date written here, and section 2.9 holds a corrected price.
+My manual steps: sync fork; read lessons; create the issue if needed.
+Commit: `step-21-capstone-mcp-app/PLAN.md` · message `step-21: capstone plan and phase 0 checks [skip deploy]`
+
+### Phase 0b: Defence videos for steps 4 to 18 (early, change 5)
+Status: `not started`
+
+- [ ] For each milestone (steps 4, 8, 10, 15, 18): Claude prepares a short outline (not a script to read): which tool to follow end to end, which tenant-isolation decision, which change I made. *(Claude)*
+- [ ] Record each defence, up to 5 minutes, with my voice; upload as unlisted or shared links that open without sign-in. *(me)*
+- [ ] Add each link to that step's NOTES.md. *(Claude, on my word)*
+- [ ] Commit and tag each step as Phase 0 decided (for example `step-04-done-v2`), including the deferred step 04 sign-in screenshots and the step 08 CI fix. *(me)*
+- [ ] Put the latest defence link in the form. *(me)*
+
+Done when: five links open in a private browser window, each step's NOTES.md has its link, and the new tags are pushed.
+Commit per step: that step's `NOTES.md` · message `step-NN: add defence video link [skip deploy]`
+
+### Phase 1: Clean base
+Status: `not started`
+
+- [ ] Copy step 20 into `step-21-capstone-mcp-app/`: source and config only. Skip README.md, NOTES.md, PNGs, node_modules, .cloudflare, .wrangler, dist, widgets-dist, .dev.vars, .env.*. Do not copy `.env.production`, `.env.stripe` or `.env.embeddings`.
+- [ ] Rename `step-20` to `step-21` everywhere (Worker, package name, server name, `BETTER_AUTH_URL`, Workflow name).
+- [ ] Remove the sales-specific code: sales, orders, policies and pgvector, playbook and skills, imports and queues, reports and tasks, events, billing and Stripe, Durable Objects (`UserState`, `CompanyEvents`, `UsageMeter`), KV, legal and upgrade pages, the sales widgets, their tests, scripts and evals. Keep auth, tenant, db, guard, confirm, observe, trace, audit, tool-policy, members, settings, the widget build and the test setup.
+- [ ] Remove the enterprise router path (shared tier only), keeping the single door in `db.ts`.
+- [ ] Remove the Durable Object, KV and Queue bindings from `cloudflare.config.ts`; leave resource ids as clear placeholders until Phase 7.
+- [ ] Fresh `.dev.vars.example` with placeholders; a new `BETTER_AUTH_SECRET` generated into my local `.dev.vars` without printing it.
+- [ ] `npm install`, `npm run typecheck`, `npm run test:worker`, `npm run check:architecture`, `npm run check:security` all green.
+
+Done when: all five commands pass and `grep -ri "stripe\|sales_report\|pgvector"` in `src/` finds nothing.
+My manual steps: none.
+Commit: everything in `step-21-capstone-mcp-app/` except PLAN.md changes already committed · message `step-21: clean base from step 20, sales code removed [skip deploy]`
+
+### Phase 2: Data model
+Status: `not started`
+
+- [ ] Migrations 0001 to 00NN: connector role, tables in 2.3, forced RLS on every business table, `stock_on_hand` view, the not-below-zero check, indexes.
+- [ ] Seed script: two companies; Noor Traders (demo) with about 60 realistic products in PKR (rice, cooking oil, tea, flour, sugar, pulses, spices), 12 suppliers with different terms, six weeks of movements with one fast item running low and one slow tea brand over-stocked; Karachi Kiryana (demo) smaller and different.
+- [ ] SQL tests in the local Postgres container: RLS isolation for every table, `WITH CHECK` blocks cross-company writes, the connector role cannot bypass RLS, stock cannot go below zero, concurrent stock-outs.
+
+Done when: `npm run test:sql` is green, including the concurrency test.
+My manual steps: none (Docker runs locally).
+Commit: `db/`, `scripts/`, `test/sql/` · message `step-21: inventory schema, row-level security and seed data [skip deploy]`
+
+### Phase 3: Core tools
+Status: `not started`
+
+- [ ] Tools in 2.4 with schemas, annotations, role checks, audit rows and recoverable errors.
+- [ ] Batch tools (`record_stock_out`, `record_stock_count`, `record_delivery`, `add_to_order`) take many items in one call, all or nothing, listing every bad line.
+- [ ] Confirmations (elicitation form mode, sealed `requestState` bound to company, user, tool, arguments and expiry; two-call fallback) for approve, cancel, large count differences, and applying an import.
+- [ ] Worker tests per tool, including: staff cannot approve; manager cannot approve above the limit; many sales in one message; stock never below zero; a short delivery creates a shortage claim.
+- [ ] Cross-tenant suite: every tool, called by Karachi Kiryana with Noor Traders' order numbers and skus, gets "not found" and changes nothing; `tools/list` has no company or user id field.
+
+Done when: typecheck, worker tests, cross-tenant suite, architecture and security checks are green.
+My manual steps: none.
+Commit: `src/`, `test/`, `tests/` · message `step-21: core inventory and purchase-order tools [skip deploy]`
+
+### Phase 4: Widgets
+Status: `not started`
+
+- [ ] The four widgets in 2.5, reusing the step 19 library.
+- [ ] Tool and widget descriptions written so the model picks the right screen from intent (stock question → table, "kya mangwana hai" → reorder form, an order → card, "dukaan kaisi chal rahi hai" → dashboard).
+- [ ] Widget preview at 360 px and desktop, in light and dark themes.
+- [ ] Widget tests and a payload-size check.
+
+Done when: `npm run build:widgets` and tests pass, and the preview looks right at 360 px (I check it).
+My manual steps: look at the preview.
+Commit: `widgets/`, `src/widgets*`, related tests · message `step-21: stock, reorder, order and dashboard widgets [skip deploy]`
+
+### Phase 5: Extras
+Status: `not started`
+
+- [ ] `PurchaseOrderWorkflow`: submitted → wait for approval (24 h reminder, repeat up to 3 times) → re-check approver's current role and limit → approved (WhatsApp link) → sleep until due → `delivery_due` reminder → wait 2 days → `delivery_overdue` → on delivery, a shortage creates a `shortage_claim` reminder with the return deadline. Rejection or cancel ends it. Instance id from the tenant helper.
+- [ ] Tests (Workflow test helpers): the full happy path, timeouts writing reminders, a manager **demoted mid-run** cannot approve, a **removed** user's approval is refused with a recorded reason, the envelope is re-checked.
+- [ ] Resources: supplier terms (template) and catalog, `cacheScope: "private"`; cross-tenant resource tests.
+- [ ] Prompts: "Subah ka stock check", "Weekly reorder", "Delivery check", "Closing time sales", in simple English with Roman Urdu titles.
+- [ ] If building an extra shows it isn't needed after all, stop and tell me, and update 2.6 and 2.7.
+
+Done when: all tests green, including demotion and removal mid-run.
+My manual steps: none.
+Commit: `src/`, `test/` · message `step-21: purchase-order workflow, resources and prompts [skip deploy]`
+
+### Phase 6: Safety and proof
+Status: `not started`
+
+- [ ] `SECURITY.md`: threat model with a test for each risk (token audience, least privilege per role, confirmations, prompt injection in supplier notes, return terms, order notes and CSV cells, CSV formula cells, WhatsApp link built safely, secrets, audit).
+- [ ] `ARCHITECTURE.md` and `scripts/check-architecture.sh` updated for the new shape (rules and code never changed in the same commit).
+- [ ] Structured logs and traces through `observe.ts`; `OBSERVABILITY.md`; a test that logs hold no arguments, emails or tokens.
+- [ ] `evals/`: 25 realistic prompts (staff and manager, English and Roman Urdu) with the expected tool and screen; `evals/tools.json` contract; `npm run evals:gate` (Haiku, tool choice only; API budget left about $0.53).
+- [ ] `TESTING.md` lists every test command.
+
+Done when: every check is green and the eval gate passes its threshold locally.
+My manual steps: none.
+Commit: docs, `scripts/`, `evals/`, tests · message `step-21: threat model, observability and evals [skip deploy]`
+
+### Phase 7: Deploy and release (needs my approval)
+Status: `not started`
+
+- [ ] **Release checklist with rollback (change 2):** `RELEASE.md` with the steps before a release (tests, eval gate, migrations on staging first, smoke, cross-tenant e2e on staging), the release (staging → approval → production), checks after (smoke, `/health` version, one tool call), and **rollback**: `cf workers versions list`, then deploy the previous version (`cf workers deployments create` with the old version id at 100 percent), plus the database rule (migrations only add, never drop, so the old version still runs).
+- [ ] Neon project `stockroom-inventory` with branches `production` and `staging`; owner connection strings in git-ignored files only. *(me, step by step)*
+- [ ] Two Hyperdrive configs (caching off): Claude writes the `npx cf hyperdrive create` commands; I run them in my own terminal. *(me)*
+- [ ] D1 databases created and auth migrations applied (`--local` first, then remote). *(Claude, with my approval)*
+- [ ] Neon migrations on staging, then production. *(Claude, with my approval)*
+- [ ] Secrets per Worker (`BETTER_AUTH_SECRET`, `CONFIRM_STATE_SECRET`): Claude writes `cf workers secrets update`; I run them. *(me)*
+- [ ] GitHub Environments `step-21-staging` and `step-21-production`, secrets and token checked for account 4. *(me)*
+- [ ] Deploy staging, smoke test, cross-tenant e2e on staging; then production after approval. *(with my approval)*
+- [ ] Practise one rollback on staging with RELEASE.md and record it.
+- [ ] Sign up both companies, seed data, roles set: I am the owner of Noor Traders (demo); a second account as staff; Abdullah owns Karachi Kiryana (demo) for ChatGPT.
+
+Done when: both `/mcp` URLs answer 401 without a token, smoke passes on both, the rollback practice is recorded, and the old step URLs still answer.
+My manual steps: Neon project and branches, Hyperdrive commands, secrets, GitHub environments, approvals.
+Commit: `cloudflare.config.ts`, `RELEASE.md`, `.github/workflows/step-21.yml`, `package.json` · message `step-21: staging and production with release checklist [skip deploy]`
+
+### Phase 8: Client tests and evaluation
+Status: `not started`
+
+- [ ] `TEST-PLAN.md`: chats that cover every tool and the five must-work items.
+- [ ] **Claude** (me, claude.ai and Claude Desktop): at least **3 different screens** chosen from intent → `claude.png` (+ `claude-2.png` …).
+- [ ] **ChatGPT** (Abdullah): at least **3 different screens** → `chatgpt.png` (+ `chatgpt-2.png` …).
+- [ ] **Phone test (change 3):** one real test on an Android phone (whichever app and plan Phase 0 shows works), with a screenshot `phone.png`.
+- [ ] Run the 25 eval prompts in claude.ai, Claude Desktop and ChatGPT; record expected vs actual tool and screen per prompt per client in NOTES.md.
+- [ ] Fix every real bug found, redeploy, retake affected screenshots.
+- [ ] Crop out emails and anything private.
+
+Done when: screenshots show 3+ different screens in each of Claude and ChatGPT plus one phone shot, and the eval table is complete with who ran each client.
+My manual steps: run the tests (me: Claude; Abdullah: ChatGPT); take screenshots.
+Commit: `TEST-PLAN.md`, PNGs, any fixes · message `step-21: client tests, evals and screenshots [skip deploy]`
+
+### Phase 9: Validate with the client (Abdullah playing the owner)
+Status: `not started` (discovery list already confirmed 2026-12-13)
+
+- [ ] `CLIENT.md` discovery section: the confirmed list in section 1, introduced with exactly: "My brother Abdullah played the shop owner. He reviewed this prepared list and confirmed it." No interview length, no quotes.
+- [ ] One-page proposal: scope, out of scope (from 2.7), price with the costs behind it (from the corrected 2.9).
+- [ ] Five acceptance tests, from the must-work list he confirmed: (1) see low stock, (2) record many sales in one message, (3) approve an order, (4) record a short delivery, (5) no other shop's data visible.
+- [ ] Live demo with Abdullah; write down only what he actually says and does.
+- [ ] Abdullah runs each acceptance test himself; mark each passed or failed with the date. Fix failures and re-run.
+
+Done when: CLIENT.md has discovery, proposal, price, demo notes and five results from real runs.
+My manual steps: run the demo with Abdullah and note his reactions.
+Commit: `CLIENT.md` · message `step-21: client discovery, proposal and acceptance results [skip deploy]`
+
+### Phase 10: Handover and submission
+Status: `not started`
+
+- [ ] `NOTES.md`: live production `/mcp` URL on the first line; a line that the brief was simulated by AI and who played the client; what I built and how to run it; Mermaid architecture diagram (Worker, D1, Neon via Hyperdrive, Workflow, tenant boundary, sign-in, fallbacks); extras and the left-out lines; client support status and fallbacks; eval results; setup steps for a new client; known limits; three-minute demo script; price with reasoning; session log with who ran what.
+- [ ] Required reading: I read "Sell the work, not the software" and the three pages after it, and tell Claude which service I'd sell first, to whom and at what price per result; Claude writes the paragraph. *(me)*
+- [ ] Demo video, up to 3 minutes; link in NOTES.md. *(me)*
+- [ ] Capstone defence, up to 10 minutes (it works, one tool end to end, one tenant-isolation decision, one change I made); link in NOTES.md. *(me)*
+- [ ] Reflection: three lines at the end of NOTES.md.
+- [ ] Practice questions answered without AI. *(me)*
+- [ ] Final run of the submission checklist and a grade out of 20 with evidence.
+- [ ] Tag `step-21-done` and push; update the form with step 21 and its URL. *(me)*
+
+Done when: every submission checklist item in the README is met and pushed.
+Commit: `NOTES.md` and anything left · message `step-21: notes, demo and handover [skip deploy]` · tag `step-21-done`
+
+---
+
+## 4. Human tasks
+
+| Task | Who | Phase |
+| --- | --- | --- |
+| Confirm the client list | Abdullah | done 2026-12-13 |
+| Defence videos for steps 4, 8, 10, 15, 18 | me | 0b (early) |
+| Neon project, Hyperdrive commands, secrets, GitHub environments, approvals | me | 7 |
+| Claude tests (claude.ai + Desktop) and screenshots | me | 8 |
+| ChatGPT tests and screenshots | Abdullah | 8 |
+| Phone test on Android | me or Abdullah | 8 |
+| Demo and acceptance tests | Abdullah (as owner), me | 9 |
+| Demo video (3 min) | me | 10 |
+| Required reading and the service choice | me | 10 |
+| Capstone defence video (10 min) | me | 10 |
+| Practice questions without AI | me | 10 |
+| Commits, tags, form | me | every phase |
+
+---
+
+## 5. Grading map (20 points)
+
+| Points | Criterion | Phases |
+| --- | --- | --- |
+| 2 | Works in Claude (`claude.png`, 3+ screens) | 8 |
+| 2 | Works in ChatGPT (`chatgpt.png`, 3+ screens) and support status with fallbacks | 8, 10 |
+| 2 | Builds what the step asks (What you will build + checklist) | 1–10 |
+| 1 | Design and code quality | 3, 4 |
+| 2 | Security and tenant isolation (no secrets, validation, scoping, cross-tenant suite) | 2, 3, 5, 6 |
+| 1 | NOTES.md with reflection | 10 |
+| 3 | Every Core row | see below |
+| 2 | Extras justified and simple | 5, 10 (2.6, 2.7) |
+| 2 | Evaluation results | 6, 8 |
+| 1 | CLIENT.md with acceptance tests | 9 |
+| 1 | Architecture and handover notes | 10 |
+| 1 | Demo video | 10 |
+| pass/fail | Capstone defence | 10 |
+| required | Required-reading paragraph | 10 |
+| auto-fail guards | No leak, no committed secret, URL reachable, own code | 6, 7, every phase |
+
+Core rows: remote server and tools (3) · sign-in, many companies (1, 2, 7) · tenant isolation everywhere (2, 3, 5, 6) · business data in 3NF (2) · screens in the chat (4) · safe against attack (6) · proven and observable (6, 8) · production with release checklist and rollback (7) · a price (0, 9, 10).
+
+---
+
+## 6. Risks
+
+| Risk | What I do about it |
+| --- | --- |
+| Free AI plans may not allow custom connectors or widgets, and the client has no paid plan | Phase 0 check; correct the price; state the AI plan cost honestly |
+| Widgets may not show in the Android apps | Phase 0 check; text summaries make every tool work without widgets; phone test in Phase 8 |
+| Installed workerd rejects a new `compatibilityDate` | Use the newest accepted date, as in step 18 |
+| About 20 tools confuse tool choice | Evals in Phase 6 and 8; merge or trim tools if choice fails |
+| Workflow limits (wait timeout, instance id) differ from my design | Phase 0 check before Phase 5 |
+| Free daily caps (100k requests, 3,000 Workflow steps, 100k Hyperdrive queries) | Small usage; noted in NOTES.md as a limit; Workers Paid in the price |
+| API eval budget (about $0.53 left) | CI gate is tool choice only, on Haiku |
+| A defence link after a tag may not reach the grader | Phase 0 check; `-v2` tags; latest link in the form |
+| Deleting an old resource kills a graded step | Never delete; check all live URLs before submitting |
+| Scope creep | Build only what is in this plan; changes go in the session log first |
+| Private data in screenshots | Crop emails and other chats before committing |
+
+---
+
+## 7. Assumptions
+- Sales are entered once a day at closing time (confirmed), as a batch, not through a till.
+- No push notifications: WhatsApp's business API costs money, so orders go out through a wa.me link that a person taps.
+- Widget labels in simple English; conversation in Roman Urdu or English.
+- Setup fee Rs 10,000 and Rs 280 to the dollar until Phase 0 checks.
+- Abdullah plays the owner of Noor Traders (demo) for Phase 9 and owns Karachi Kiryana (demo) for the ChatGPT tests.
+
+---
+
+## 8. Session log
+- **2026-12-13** Planning only. Read memory, step 21 README, AGENTS.md, SUBMITTING.md 9 and 10, step 20 code. Checked library versions, Cloudflare and Neon free limits, account 4 usage (Hyperdrive 6/10, D1 3/10). Plan approved with changes 1 to 5; Abdullah confirmed the client list. PLAN.md saved. No code, no cloud resources.
+
+---
+
+**Next action:** Phase 0, first task: sync the fork with upstream in GitHub Desktop, then Claude starts the plan and widget support check (change 4).
