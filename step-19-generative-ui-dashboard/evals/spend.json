@@ -1,0 +1,75 @@
+{
+  "totalUsd": 0.394287405,
+  "runs": [
+    {
+      "at": "2026-12-11T12:24:46.552Z",
+      "model": "claude-haiku-5-5",
+      "part": "choice",
+      "requests": 30,
+      "usd": 0.007386850000000002
+    },
+    {
+      "at": "2026-12-11T13:47:44.504Z",
+      "model": "claude-sonnet-5-5",
+      "part": "both",
+      "requests": 38,
+      "usd": 0.16798549999999995
+    },
+    {
+      "at": "2026-12-11T14:09:32.975Z",
+      "model": "claude-sonnet-5-5",
+      "part": "both",
+      "requests": 38,
+      "usd": 0.1678966
+    },
+    {
+      "at": "2026-12-11T19:46:41.455Z",
+      "model": "claude-haiku-5-5",
+      "part": "choice",
+      "requests": 30,
+      "usd": 0.007280459999999999
+    },
+    {
+      "at": "2026-12-12T03:42:11.640Z",
+      "model": "claude-haiku-5-5",
+      "part": "both",
+      "requests": 38,
+      "usd": 0.011436084999999999
+    },
+    {
+      "at": "2026-12-12T04:15:05.493Z",
+      "model": "claude-haiku-5-5",
+      "part": "choice",
+      "requests": 30,
+      "usd": 0.0073
+    },
+    {
+      "at": "2026-12-13T03:31:34.504Z",
+      "model": "claude-haiku-5-5",
+      "part": "choice",
+      "requests": 20,
+      "usd": 0.006310835
+    },
+    {
+      "at": "2026-12-13T03:32:59.457Z",
+      "model": "claude-haiku-5-5",
+      "part": "choice",
+      "requests": 20,
+      "usd": 0.006338740000000001
+    },
+    {
+      "at": "2026-12-13T03:33:34.169Z",
+      "model": "claude-haiku-5-5",
+      "part": "choice",
+      "requests": 30,
+      "usd": 0.0060921
+    },
+    {
+      "at": "2026-12-13T04:35:27.495Z",
+      "model": "claude-haiku-5-5",
+      "part": "choice",
+      "requests": 20,
+      "usd": 0.006260729999999999
+    }
+  ]
+}
