@@ -60,7 +60,6 @@ Money is stored as whole **paisa** (`bigint`), so no rounding errors. Every busi
 
 | Table | Holds |
 | --- | --- |
-| `tenants` | company id, tier (always `shared` here) |
 | `company_settings` | approval limit (paisa), time zone `Asia/Karachi`, low-stock safety days |
 | `products` | sku, name, category, unit (bag, kg, carton, piece), reorder point, active |
 | `suppliers` | name, WhatsApp number (+92, validated), payment days, return window days, return terms text, lead time days, notes |
@@ -144,56 +143,76 @@ Labels in simple English. The model answers in Roman Urdu when spoken to in Roma
 - **CI/CD:** `.github/workflows/step-21.yml`: tests and the eval gate on every push; `main` deploys staging, then smoke and the cross-tenant e2e suite; production waits for approval in a GitHub Environment. `[skip deploy]` skips deploys.
 - **Never delete** any earlier Worker, D1, Hyperdrive config or Neon branch. Every step's URL must stay live.
 
-### 2.9 Price (provisional until Phase 0, change 4)
-- Running cost: $0 on free plans for one shop. As a product, Stockroom runs all shops on Workers Paid ($5 a month) and Neon Launch ($0.106 per CU-hour, no minimum), about $10 to $15 a month for about 20 shops, so about Rs 300 per shop at an assumed Rs 280 per dollar.
-- Proposed: **Rs 3,500 a month** for up to 5 users and 500 products, plus a **Rs 10,000 one-time setup** (loading products and suppliers, training). Assumption until checked.
-- Value: one day without cooking oil, or one missed short-delivery claim, costs more than a month's fee.
-- **Open:** Noor Traders has no paid AI plan. Phase 0 checks which Claude and ChatGPT plans can use a custom connector with widgets. If the free plans can't, the price must include or state the AI plan cost per seat, and the plan may need a "one shared paid seat" option. Correct this section then.
+### 2.9 Price (corrected in Phase 0, 2026-12-13)
+- **Which AI app the client uses (checked 2026-12-13, sources in Phase 0):**
+  - **Claude Free works**: custom remote connectors are on Free, Pro, Max, Team and Enterprise; "Free users are limited to one custom connector". Interactive connectors (widgets) are "available for all users", including Claude for Android (side panel and full-screen views not on mobile yet; inline cards to be proven by the phone test). A connector added on the web carries over to the Android app.
+  - **ChatGPT needs a paid workspace**: custom MCP servers are "available for ChatGPT Business and Enterprise/Edu customers on ChatGPT web", and "Can I connect custom MCP servers on mobile? No - web only."
+  - So Noor Traders (no paid AI plan, Android phones) uses **Claude Free** on each person's own account. ChatGPT stays a tested, supported client for Stockroom customers who already have Business, and the server works there (Abdullah's tests), but it is not the route for this shop.
+- **Running cost:** $0 on free plans for one shop. As a product, Stockroom runs all shops on Workers Paid ($5 a month, about Rs 1,380) and Neon Launch ($0.106 per CU-hour, no minimum), about $10 to $15 a month for about 20 shops: about **Rs 300 per shop** at Rs 276.31 per dollar (Xe mid-market, 13 Dec 2026).
+- **Price: Rs 3,500 a month** for up to 5 users and 500 products, plus a **Rs 10,000 one-time setup** (loading products and suppliers, training on Claude Android). The AI app costs the shop **Rs 0** on Claude Free. Inside the Rs 3,000 to 5,000 budget.
+- **Stated honestly in the proposal:** Claude Free has usage limits and allows only one custom connector per account; if the owner hits the limits, a Claude Pro seat is an optional extra at Anthropic's current price (not included). ChatGPT would need a Business workspace.
+- **Value:** one day without cooking oil, or one missed short-delivery claim, costs more than a month's fee.
 
 ---
 
 ## 3. Phases
 
 ### Phase 0: Prep and checks
-Status: `not started`
+Status: `done` (2026-12-13)
 
-- [ ] Sync the fork with upstream in GitHub Desktop (my fork is 10 commits behind; deadline now 17 Jan 2027). *(me)*
-- [ ] Update the deadline in my CLAUDE.local.md to 17 Jan 2027. *(me, or Claude if I ask)*
-- [ ] **Change 4:** check, from official help pages, which **Claude** plans (Free, Pro, Team) and which **ChatGPT** plans (Free, Go, Plus, Business) can add a custom remote MCP connector, and whether MCP Apps widgets show on each, on web and on the **Android** apps. Record the sources and dates here.
-- [ ] Correct the price in 2.9 from that check.
-- [ ] Check Cloudflare Workflows limits: the longest `waitForEvent` timeout, `step.sleep` limits, and the characters allowed in an instance id. Record the source.
-- [ ] Check the current PKR to USD rate on the day and record it with its source.
-- [ ] **Change 5:** find out how a defence link added after a step's tag reaches the grader. Known so far: SUBMITTING.md section 9 says the grader reviews code **at the `step-NN-done` tag**, and section 10 says put the link in that step's NOTES.md and the latest defence link in the form. My rule: never move a pushed tag; a fix after tagging gets `step-NN-done-v2`. Check whether the README or SUBMITTING.md says the grader reads a `-v2` tag. If nothing says so, I create a question issue in panaversity/learn-mcp (question only, no work, no secrets). Record the answer here.
-- [ ] Read the Learn first lessons (17.5, 20.15, 18.9, 19.7, Lab 20b). *(me)*
+- [x] Sync the fork with upstream in GitHub Desktop (my fork is 10 commits behind; deadline now 17 Jan 2027). *(me)* Done 2026-12-13: merged upstream/main in GitHub Desktop (one `.gitignore` conflict, kept both sides), pushed; verified 0 behind.
+- [x] Update the deadline in my CLAUDE.local.md to 17 Jan 2027. Done 2026-12-13.
+- [x] **Change 4:** check, from official help pages, which **Claude** plans (Free, Pro, Team) and which **ChatGPT** plans (Free, Go, Plus, Business) can add a custom remote MCP connector, and whether MCP Apps widgets show on each, on web and on the **Android** apps. Record the sources and dates here.
+  - Done 2026-12-13. Claude: support.claude.com articles 11175166 (custom connectors: Free, Pro, Max, Ultra, Team, Enterprise; "Free users are limited to one custom connector"), 13454812 (interactive connectors "available for all users on Claude, Cowork, Claude Desktop, and Claude for iOS/Android"; side panel and full-site views "aren't available on Claude Mobile yet"), 11176164 (connectors added on web are available in the iOS/Android apps). The pages don't say plainly that a custom (non-directory) connector renders widgets on Android: the Phase 8 phone test proves it.
+  - ChatGPT: help.openai.com article 12584461 ("Custom MCP server connections and full MCP support are available for ChatGPT Business and Enterprise/Edu customers on ChatGPT web"; FAQ "Can I connect custom MCP servers on mobile? No - web only"). Free, Go, Plus and Pro aren't named.
+  - Consequence: the **phone test is Claude on Android**; ChatGPT tests stay on the web (Abdullah).
+- [x] Correct the price in 2.9 from that check. Done 2026-12-13.
+- [x] Check Cloudflare Workflows limits. Done 2026-12-13 (developers.cloudflare.com/workflows/reference/limits/, dated 2026-12-08, and build/events-and-parameters/):
+  - `waitForEvent`: default 24 h, "between 1 second and up to 365 days"; on timeout it **throws**, so wrap it in try/catch to write the reminder and wait again.
+  - `step.sleep`: up to 365 days; `sleepUntil` throws if the time is already past (guard for orders approved after their due date).
+  - Instance id: up to 100 characters, pattern `^[a-zA-Z0-9_][a-zA-Z0-9-_]*$` (inferred from the footnote), so **no colons**: the tenant helper builds `org-<orgId>-po-<poId>`. A duplicate id throws `instance.already_exists`.
+  - Free plan: 1,024 steps per Workflow, 10 ms CPU per step, 100 concurrent instances (waiting ones don't count), state kept 3 days after completion. My design uses about 10 to 20 steps per order.
+- [x] Check the PKR to USD rate. Done 2026-12-13: 1 USD = 276.31 PKR (Xe mid-market, 13 Dec 2026 09:04 UTC; SBP page refused automated access).
+- [x] **Change 5:** find out how a defence link added after a step's tag reaches the grader. Known so far: SUBMITTING.md section 9 says the grader reviews code **at the `step-NN-done` tag**, and section 10 says put the link in that step's NOTES.md and the latest defence link in the form. My rule: never move a pushed tag; a fix after tagging gets `step-NN-done-v2`. Check whether the README or SUBMITTING.md says the grader reads a `-v2` tag. If nothing says so, I create a question issue in panaversity/learn-mcp (question only, no work, no secrets). Record the answer here.
+  - Answered 2026-12-13, no issue needed: SUBMITTING.md section 6 says "If you need to fix something after tagging, commit the fix, add a new tag with a version suffix (for example `step-01-done-v2`) the same way, and push it. **The grader reads the highest version of each step's tag.**" So: add the link to that step's NOTES.md, commit, tag `step-NN-done-v2` (or the next free version), push, and put the latest defence link in the form.
+- [x] Read the Learn first lessons (17.5, 20.15, 18.9, 19.7, Lab 20b). *(me)* Done 2026-12-13 (my word).
 
 Done when: every check above has a source and date written here, and section 2.9 holds a corrected price.
 My manual steps: sync fork; read lessons; create the issue if needed.
 Commit: `step-21-capstone-mcp-app/PLAN.md` · message `step-21: capstone plan and phase 0 checks [skip deploy]`
 
 ### Phase 0b: Defence videos for steps 4 to 18 (early, change 5)
-Status: `not started`
+Status: `deferred` (my decision, 2026-12-13: I record the defence videos later)
 
 - [ ] For each milestone (steps 4, 8, 10, 15, 18): Claude prepares a short outline (not a script to read): which tool to follow end to end, which tenant-isolation decision, which change I made. *(Claude)*
 - [ ] Record each defence, up to 5 minutes, with my voice; upload as unlisted or shared links that open without sign-in. *(me)*
 - [ ] Add each link to that step's NOTES.md. *(Claude, on my word)*
-- [ ] Commit and tag each step as Phase 0 decided (for example `step-04-done-v2`), including the deferred step 04 sign-in screenshots and the step 08 CI fix. *(me)*
+- [ ] Commit and tag each step with the next free version (the grader reads the highest version; for example `step-04-done-v2`), including the deferred step 04 sign-in screenshots and the step 08 CI fix. *(me)*
 - [ ] Put the latest defence link in the form. *(me)*
 
 Done when: five links open in a private browser window, each step's NOTES.md has its link, and the new tags are pushed.
 Commit per step: that step's `NOTES.md` · message `step-NN: add defence video link [skip deploy]`
 
 ### Phase 1: Clean base
-Status: `not started`
+Status: `done` (2026-12-13)
 
-- [ ] Copy step 20 into `step-21-capstone-mcp-app/`: source and config only. Skip README.md, NOTES.md, PNGs, node_modules, .cloudflare, .wrangler, dist, widgets-dist, .dev.vars, .env.*. Do not copy `.env.production`, `.env.stripe` or `.env.embeddings`.
-- [ ] Rename `step-20` to `step-21` everywhere (Worker, package name, server name, `BETTER_AUTH_URL`, Workflow name).
-- [ ] Remove the sales-specific code: sales, orders, policies and pgvector, playbook and skills, imports and queues, reports and tasks, events, billing and Stripe, Durable Objects (`UserState`, `CompanyEvents`, `UsageMeter`), KV, legal and upgrade pages, the sales widgets, their tests, scripts and evals. Keep auth, tenant, db, guard, confirm, observe, trace, audit, tool-policy, members, settings, the widget build and the test setup.
-- [ ] Remove the enterprise router path (shared tier only), keeping the single door in `db.ts`.
-- [ ] Remove the Durable Object, KV and Queue bindings from `cloudflare.config.ts`; leave resource ids as clear placeholders until Phase 7.
-- [ ] Fresh `.dev.vars.example` with placeholders; a new `BETTER_AUTH_SECRET` generated into my local `.dev.vars` without printing it.
-- [ ] `npm install`, `npm run typecheck`, `npm run test:worker`, `npm run check:architecture`, `npm run check:security` all green.
+- [x] Copy step 20 into `step-21-capstone-mcp-app/`: source and config only. Skip README.md, NOTES.md, PNGs, node_modules, .cloudflare, .wrangler, dist, widgets-dist, .dev.vars, .env.*. Do not copy `.env.production`, `.env.stripe` or `.env.embeddings`.
+- [x] Rename `step-20` to `step-21` everywhere (Worker, package name, server name, `BETTER_AUTH_URL`, Workflow name).
+- [x] Remove the sales-specific code: sales, orders, policies and pgvector, playbook and skills, imports and queues, reports and tasks, events, billing and Stripe, Durable Objects (`UserState`, `CompanyEvents`, `UsageMeter`), KV, legal and upgrade pages, the sales widgets, their tests, scripts and evals. Keep auth, tenant, db, guard, confirm, observe, trace, audit, tool-policy, members, settings, the widget build and the test setup.
+- [x] Remove the enterprise router path (shared tier only), keeping the single door in `db.ts`.
+- [x] Remove the Durable Object, KV and Queue bindings from `cloudflare.config.ts`; leave resource ids as clear placeholders until Phase 7.
+- [x] Fresh `.dev.vars.example` with placeholders; a new `BETTER_AUTH_SECRET` generated into my local `.dev.vars` without printing it.
+- [x] `npm install`, `npm run typecheck`, `npm run test:worker`, `npm run check:architecture`, `npm run check:security` all green.
 
 Done when: all five commands pass and `grep -ri "stripe\|sales_report\|pgvector"` in `src/` finds nothing.
+
+Result 2026-12-13: typecheck passes (server and widgets); `test:worker` 116 tests in 10 files pass; `test:sql` has no tests yet (Phase 2); `check:architecture` and `check:security` pass; the grep finds nothing. What changed from the plan, and why:
+- **No `tenants` table and no router lookup.** Shared tier only, so `routeFor` sends every company to the shared database with no database read; one less query per call and nothing to misconfigure. The enterprise path would come back in `router.ts`. (Section 2.3 updated.)
+- `.dev.vars` got both new secrets (`BETTER_AUTH_SECRET` and `CONFIRM_STATE_SECRET`), generated with Node and never printed.
+- The settings still have step 20's fields (currency and the rest). Phase 2 replaces them with the approval limit, time zone and low-stock safety days.
+- `evals/` keeps only `tools.json`, the tool contract written by `test/release.test.ts` (6 company tools for now). Phase 6 brings back `run-evals` and the prompts; Phase 7 the e2e tests and the CI workflow.
+- `check-security.sh` check 7 now lists only the two secrets step 21's `env.d.ts` has (the Stripe ones are gone). `check-architecture.sh` still has its KV and Durable Object rules (they match nothing now); Phase 6 updates rules and `ARCHITECTURE.md` in their own commit.
+- The tests were cut to the company tools: security R1 to R6 (R4 injection now through a member's display name; R7 rate limits went with the Durable Object), the cross-tenant suite on settings, invitations and roles, and a widget test that no tool has a screen yet. Phase 3 adds every inventory tool back into these suites.
 My manual steps: none.
 Commit: everything in `step-21-capstone-mcp-app/` except PLAN.md changes already committed · message `step-21: clean base from step 20, sales code removed [skip deploy]`
 
@@ -283,7 +302,7 @@ Status: `not started`
 - [ ] `TEST-PLAN.md`: chats that cover every tool and the five must-work items.
 - [ ] **Claude** (me, claude.ai and Claude Desktop): at least **3 different screens** chosen from intent → `claude.png` (+ `claude-2.png` …).
 - [ ] **ChatGPT** (Abdullah): at least **3 different screens** → `chatgpt.png` (+ `chatgpt-2.png` …).
-- [ ] **Phone test (change 3):** one real test on an Android phone (whichever app and plan Phase 0 shows works), with a screenshot `phone.png`.
+- [ ] **Phone test (change 3):** one real test in the **Claude Android app** (ChatGPT can't use custom MCP servers on mobile), with a screenshot `phone.png`. If widgets don't show inline there, record that honestly and show the text fallback working.
 - [ ] Run the 25 eval prompts in claude.ai, Claude Desktop and ChatGPT; record expected vs actual tool and screen per prompt per client in NOTES.md.
 - [ ] Fix every real bug found, redeploy, retake affected screenshots.
 - [ ] Crop out emails and anything private.
@@ -369,7 +388,7 @@ Core rows: remote server and tools (3) · sign-in, many companies (1, 2, 7) · t
 
 | Risk | What I do about it |
 | --- | --- |
-| Free AI plans may not allow custom connectors or widgets, and the client has no paid plan | Phase 0 check; correct the price; state the AI plan cost honestly |
+| Claude Free allows only one custom connector and has usage limits; ChatGPT needs Business | Checked in Phase 0: the shop uses Claude Free; proposal states the limits and the optional paid seat |
 | Widgets may not show in the Android apps | Phase 0 check; text summaries make every tool work without widgets; phone test in Phase 8 |
 | Installed workerd rejects a new `compatibilityDate` | Use the newest accepted date, as in step 18 |
 | About 20 tools confuse tool choice | Evals in Phase 6 and 8; merge or trim tools if choice fails |
@@ -387,14 +406,18 @@ Core rows: remote server and tools (3) · sign-in, many companies (1, 2, 7) · t
 - Sales are entered once a day at closing time (confirmed), as a batch, not through a till.
 - No push notifications: WhatsApp's business API costs money, so orders go out through a wa.me link that a person taps.
 - Widget labels in simple English; conversation in Roman Urdu or English.
-- Setup fee Rs 10,000 and Rs 280 to the dollar until Phase 0 checks.
+- Setup fee Rs 10,000 (my assumption). Rs 276.31 to the dollar (checked 2026-12-13).
 - Abdullah plays the owner of Noor Traders (demo) for Phase 9 and owns Karachi Kiryana (demo) for the ChatGPT tests.
 
 ---
 
 ## 8. Session log
 - **2026-12-13** Planning only. Read memory, step 21 README, AGENTS.md, SUBMITTING.md 9 and 10, step 20 code. Checked library versions, Cloudflare and Neon free limits, account 4 usage (Hyperdrive 6/10, D1 3/10). Plan approved with changes 1 to 5; Abdullah confirmed the client list. PLAN.md saved. No code, no cloud resources.
+- **2026-12-13** Fork synced with upstream (merge commit 39f5d61, `.gitignore` conflict resolved keeping both), pushed, 0 behind. CLAUDE.local.md deadline updated. Phase 0 checks started.
+- **2026-12-13** Phase 0 checks done: Claude Free works (1 custom connector, widgets incl. Android); ChatGPT custom MCP only on Business/Enterprise/Edu, web only; price corrected (Rs 3,500 + Rs 10,000 setup, AI app Rs 0 on Claude Free); Workflow limits recorded (no colons in instance ids, waitForEvent throws on timeout); 276.31 PKR/USD; grader reads the highest tag version. Left in Phase 0: reading the Learn first lessons (me).
+
+- **2026-12-13** I read the Learn first lessons (Phase 0 done). Defence videos deferred (Phase 0b). Phase 1 done: step 20 copied, renamed, sales/billing/KV/DO/Queue code removed, shared tier only, tests adapted; typecheck, 116 worker tests, check:architecture and check:security green. No cloud resources touched.
 
 ---
 
-**Next action:** Phase 0, first task: sync the fork with upstream in GitHub Desktop, then Claude starts the plan and widget support check (change 4).
+**Next action:** Me: review and commit Phase 1 in GitHub Desktop (files and message in the Phase 1 section). Then say "start Phase 2" (data model: migrations, RLS, seed data, SQL tests in a local Postgres container; Docker Desktop must be running).
