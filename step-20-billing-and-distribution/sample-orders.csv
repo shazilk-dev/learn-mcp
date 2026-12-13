@@ -1,0 +1,10 @@
+customer,product,quantity,order_date
+Al-Madina General Store,Banaspati Ghee 1kg,10,2026-11-02
+Bismillah Traders,Basmati Rice 5kg,4,2026-11-03
+Chenab Traders,Black Tea 950g,6,2026-11-05
+Al-Madina General Store,Basmati Rice 5kg,2,2026-11-09
+Bismillah Traders,Black Tea 950g,12,2026-11-12
+Chenab Traders,Banaspati Ghee 1kg,8,2026-11-18
+Nobody Traders,Basmati Rice 5kg,3,2026-11-20
+Al-Madina General Store,Black Tea 950g,zero,2026-11-21
+Bismillah Traders,Invisible Soap,5,2026-11-23
