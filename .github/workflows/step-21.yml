@@ -1,0 +1,188 @@
+# CI/CD for step 21 (Stockroom Inventory, the capstone). One workflow, four jobs:
+#
+#   test               every push and pull request that touches step 21. No secrets.
+#                      Architecture and security checks, typecheck, Worker tests, SQL tests
+#                      and the end-to-end suite against a throwaway Postgres.
+#   eval-gate          push to main only. The Claude API (Haiku, about 1 US cent) is shown
+#                      THIS build's tool definitions (evals/tools.json) and the 25 prompts.
+#                      Fewer than 22 right blocks the release.
+#   deploy-staging     after both: migrate the staging Neon branch (expand-only migrations),
+#                      build once, deploy, smoke test, and the cross-tenant SQL suite
+#                      against the staging branch.
+#   deploy-production  after staging, and only after I approve it (the step-21-production
+#                      GitHub Environment has me as a required reviewer). Production
+#                      migrations are run by me before I approve (RELEASE.md).
+#
+# A commit message containing [skip deploy] runs only `test`: notes, screenshots, docs.
+#
+# Secrets live in GitHub Environments, never in the repo (RELEASE.md):
+#   step-21-staging:    CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (account 4),
+#                       DATABASE_URL (the OWNER string of the staging Neon branch, made-up data only)
+#   step-21-production: CLOUDFLARE_API_TOKEN, CLOUDFLARE_ACCOUNT_ID (account 4); NO database string
+#   repository:         ANTHROPIC_API_KEY (used only by eval-gate)
+# The Worker's own secrets (BETTER_AUTH_SECRET, CONFIRM_STATE_SECRET) are set once per Worker
+# with `cf workers secrets update`, by me, and CI never sees them.
+name: step-21
+
+on:
+  push:
+    paths: ["step-21-capstone-mcp-app/**", ".github/workflows/step-21.yml"]
+  pull_request:
+    paths: ["step-21-capstone-mcp-app/**", ".github/workflows/step-21.yml"]
+
+# One release at a time: a second push waits instead of racing the first.
+concurrency:
+  group: step-21-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: step-21-capstone-mcp-app
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      - name: Architecture check (the boundaries in ARCHITECTURE.md)
+        run: npm run check:architecture
+      - name: Security checks (no token passthrough, no HTML injection, no hard-coded secrets)
+        run: npm run check:security
+      - name: Widgets build and types (cf workers types + tsc)
+        run: npm run typecheck
+      - name: Unit and integration tests in the Workers runtime (incl. the tool contract and the eval scorer)
+        run: npm run test:worker
+      - name: Migrate the throwaway database
+        run: node scripts/migrate.ts # CI has no .dev.vars; the job env sets DATABASE_URL
+      - name: "SQL tests (real Postgres: row-level security, triggers, races, cross-tenant)"
+        run: npm run test:sql
+      - name: "End-to-end tests (the whole Worker against real Postgres, as the Worker's role)"
+        run: npm run test:e2e
+
+  eval-gate:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip deploy]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: step-21-capstone-mcp-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      - name: Tool-choice eval on this build's tools (blocks the release below 22 of 25)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          EVALS_BUDGET_USD: "0.05" # a hard cap for this one run
+          EVALS_FRESH_LEDGER: "1" # the cap is for this run alone (the laptop total in spend.json does not apply)
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then echo "ANTHROPIC_API_KEY is not set, so the gate cannot run, and a gate that cannot run must not pass."; exit 1; fi
+          npm run evals:gate
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: eval-results
+          path: step-21-capstone-mcp-app/evals/results-*.md
+
+  deploy-staging:
+    needs: [test, eval-gate]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip deploy]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: step-21-staging
+    env:
+      CF_SEND_TELEMETRY: "false"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # The staging Neon branch (owner string), for the migrations and the cross-tenant suite.
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      STAGING_URL: https://learn-mcp-step-21-staging.akn-shazil-4.workers.dev
+    defaults:
+      run:
+        working-directory: step-21-capstone-mcp-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      # EXPAND first: migrations only add, so the version that is live now keeps working.
+      - name: Migrate the staging database
+        run: node scripts/migrate.ts
+      - name: Build once, then check the deploy without uploading
+        run: |
+          npm run build:ci:staging   # builds the widgets first, then cf build --mode staging
+          npx cf deploy --prebuilt --mode staging --dry-run
+      - name: Deploy to staging
+        run: npx cf deploy --prebuilt --mode staging --no-provision --message "${{ github.sha }}"
+      - name: Smoke test staging
+        run: npm run smoke -- --url "$STAGING_URL" --env staging
+      - name: Cross-tenant suite against the staging database
+        # Every SQL test works in its own companies and rolls back (or cleans up), so the
+        # staging data is left as it was. The runner is in the US and Neon in Singapore,
+        # so a test with dozens of round trips gets minutes, not 30 seconds.
+        env:
+          SQL_TEST_TIMEOUT_MS: "240000"
+        run: npm run test:sql
+
+  deploy-production:
+    needs: deploy-staging
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip deploy]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # A person must approve this job: the step-21-production environment has a required reviewer.
+    environment: step-21-production
+    env:
+      CF_SEND_TELEMETRY: "false"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      PRODUCTION_URL: https://learn-mcp-step-21.akn-shazil-4.workers.dev
+    defaults:
+      run:
+        working-directory: step-21-capstone-mcp-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      - name: Build once in production mode
+        run: |
+          npm run build:ci   # builds the widgets first, then cf build --mode production
+          npx cf deploy --prebuilt --mode production --dry-run
+      - name: Deploy to production
+        run: npx cf deploy --prebuilt --mode production --no-provision --message "${{ github.sha }}"
+      - name: Smoke test production
+        run: npm run smoke -- --url "$PRODUCTION_URL" --env production

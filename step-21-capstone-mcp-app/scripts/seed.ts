@@ -33,6 +33,13 @@ try {
       throw new Error(`${company.label} was not loaded (rolled back): ${(error as Error).message}`);
     }
   }
+  // Fresh statistics for the planner. Right after a bulk load Postgres still
+  // thinks the tables are nearly empty, and picks a plan for the stock view that
+  // re-reads every movement once per product: 6 seconds instead of 10 ms on
+  // the demo data (found by the end-to-end tests in Phase 7), past the Worker's
+  // 3-second query limit. Autovacuum would fix it later; this fixes it now.
+  await client.query("ANALYZE");
+  console.log("  statistics refreshed (ANALYZE)");
 } finally {
   await client.end();
 }

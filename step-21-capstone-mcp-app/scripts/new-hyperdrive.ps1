@@ -3,8 +3,8 @@
 # in shell history. cf has no --connection-string flag, so this splits it up.
 #
 # Run it from the step folder:
-#   1. Copy the app_connector string of the step-20 branch (pooling OFF).
-#   2. .\scripts\new-hyperdrive.ps1 -Name learn-mcp-step-20-shared
+#   1. Copy the app_connector string of the Neon branch (pooling OFF).
+#   2. .\scripts\new-hyperdrive.ps1 -Name learn-mcp-step-21-staging   (or learn-mcp-step-21)
 param(
   [Parameter(Mandatory = $true)][string]$Name,
   [string]$AccountId = "97d8e19e8ffe556f64b1b7b565484a93",
@@ -21,7 +21,7 @@ $userInfo = $u.UserInfo.Split(':', 2)
 if ($userInfo.Count -ne 2 -or $userInfo[1] -match '^\*+$') { throw "The string has no password in it." }
 $user = [System.Uri]::UnescapeDataString($userInfo[0])
 if ($user -ne "app_connector") { throw "The role is '$user'. Hyperdrive must use app_connector, never the owner." }
-Write-Host "Host (check in Neon that this is the step-20 branch): $($u.Host)"
+Write-Host "Host (check in Neon that this is the branch you meant): $($u.Host)"
 
 $body = @{
   name    = $Name

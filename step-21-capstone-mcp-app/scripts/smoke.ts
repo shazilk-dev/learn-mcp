@@ -14,7 +14,7 @@
 //
 // What it cannot do: call a tool, because that needs a person's token. The
 // signed-in half of the smoke test (list the tools, make one read call as a test
-// user) is `npm run evals -- --part live` and the manual plan in EVAL-DASHBOARD.md.
+// user) is `npm run evals -- --part live` and the manual plan in TEST-PLAN.md (Phase 8).
 // (An empty export makes this file a module, so it may use top-level await.)
 export {};
 const arg = (name: string) => {

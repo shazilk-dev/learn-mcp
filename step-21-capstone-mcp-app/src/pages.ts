@@ -31,20 +31,23 @@ button{cursor:pointer}.err{color:#b00020}.muted{color:#666;font-size:14px}</styl
 // Shared by the script below: show an error from Better Auth in the page.
 export function signInPage(): Response {
   return page(
-    "Sign in to Stockroom sales",
-    `<h1>Stockroom sales</h1>
-<p class="muted">Sign in to connect this app to your company's sales data.</p>
+    "Sign in to Stockroom Inventory",
+    `<h1>Stockroom Inventory</h1>
+<p class="muted">Sign in to connect this app to your company's stock and purchase orders.</p>
 <form id="f"><input id="name" placeholder="Your name (only when creating an account)" autocomplete="name">
 <input id="email" type="email" placeholder="Email" required autocomplete="email">
 <input id="password" type="password" placeholder="Password (10+ characters)" required autocomplete="current-password">
 <button type="submit" data-mode="in">Sign in</button><button type="submit" data-mode="up">Create account</button></form>`,
     `
+// The name input is read by its id. A bare \`name\` in a page script is
+// window.name (a built-in, always a string), not the input, so it gave every
+// new account the email as its name, until Phase 7 caught it in production.
 const f=document.getElementById('f'),msg=document.getElementById('msg');
 f.addEventListener('submit',async(e)=>{
   e.preventDefault(); msg.textContent='';
   const up=e.submitter.dataset.mode==='up';
   const body={email:email.value,password:password.value};
-  if(up) body.name=name.value||email.value;
+  if(up) body.name=document.getElementById('name').value.trim()||email.value;
   const r=await fetch('/api/auth/sign-'+(up?'up':'in')+'/email',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
   if(!r.ok){const j=await r.json().catch(()=>({}));msg.textContent=j.message||'Could not sign in.';return;}
   // Continue the connection the app started (the query holds its signed request).
@@ -57,8 +60,8 @@ f.addEventListener('submit',async(e)=>{
 export function consentPage(): Response {
   return page(
     "Allow access",
-    `<h1>Allow this app to use your company's sales data?</h1>
-<p class="muted">It will be able to read your company's sales data, policy documents and events, and, when you ask, create orders and drafts on your behalf. If you are a company admin it can also change company settings, the playbook and policy documents, import orders, run reports and add or remove people, and each of those asks you to confirm first. Everything it does is recorded in your company's audit log. You can remove it at any time.</p>
+    `<h1>Allow this app to use your company's stock and orders?</h1>
+<p class="muted">It will be able to read your company's products, stock, suppliers and purchase orders, and, when you ask, record sales, stock counts and deliveries and draft purchase orders on your behalf. If you are a manager it can also approve, reject or cancel orders and import price lists; if you are the owner, it can also change company settings and add or remove people. Approving or cancelling an order, importing a price list, changing settings and removing a person each ask you to confirm first. Everything it does is recorded in your company's audit log. You can remove it at any time.</p>
 <button id="ok">Allow</button><button id="no">Deny</button>`,
     `
 const msg=document.getElementById('msg');
@@ -111,7 +114,7 @@ async function choose(id){
 export function invitePage(): Response {
   return page(
     "Join a company",
-    `<h1>Join a company on Stockroom sales</h1>
+    `<h1>Join a company on Stockroom Inventory</h1>
 <p class="muted">Use the email address you were invited with. If you have no account yet, add your name and choose Create account.</p>
 <form id="f"><input id="name" placeholder="Your name (only when creating an account)" autocomplete="name">
 <input id="email" type="email" placeholder="Email" required autocomplete="email">
@@ -126,7 +129,7 @@ f.addEventListener('submit',async(e)=>{
   e.preventDefault(); msg.textContent='';
   const up=e.submitter.dataset.mode==='up';
   const body={email:email.value,password:password.value};
-  if(up) body.name=name.value||email.value;
+  if(up) body.name=document.getElementById('name').value.trim()||email.value;
   const s=await post('/api/auth/sign-'+(up?'up':'in')+'/email',body);
   if(!s.ok){const j=await s.json().catch(()=>({}));msg.textContent=j.message||'Could not sign in.';return;}
   const r=await post('/api/auth/organization/accept-invitation',{invitationId:id});

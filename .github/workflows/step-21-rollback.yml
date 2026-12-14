@@ -1,0 +1,58 @@
+# Step 21: roll a Stockroom Inventory Worker back to an earlier version, in one click.
+# Actions tab -> "step-21 rollback" -> Run workflow -> choose the environment and paste the
+# version id (find it with `npm run versions -- --worker <name>` or in the dashboard
+# under Deployments). Production needs my approval, like a deploy.
+# A rollback changes the code only: it never undoes a database change, which is why
+# migrations only ADD (RELEASE.md). It doesn't stop an order's clock (Workflow run)
+# already started either: the old code runs the clocks it finds.
+name: step-21 rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Which Worker to roll back"
+        required: true
+        type: choice
+        options: [staging, production]
+      version_id:
+        description: "The Worker version id to put back (100 percent of traffic)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: step-21-${{ inputs.environment }}
+    env:
+      CF_SEND_TELEMETRY: "false"
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      MODE: ${{ inputs.environment }}
+      VERSION_ID: ${{ inputs.version_id }}
+    defaults:
+      run:
+        working-directory: step-21-capstone-mcp-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: step-21-capstone-mcp-app/package-lock.json
+      - run: npm ci
+      - name: Check the id is a version id (nothing else reaches the command)
+        run: |
+          case "$VERSION_ID" in *[!0-9a-f-]*|"") echo "Not a version id"; exit 1;; esac
+      - name: Put that version back at 100 percent
+        run: |
+          if [ "$MODE" = staging ]; then WORKER=learn-mcp-step-21-staging; else WORKER=learn-mcp-step-21; fi
+          npx cf workers deployments create --mode "$MODE" --worker "$WORKER" --strategy percentage --versions "[{\"version_id\":\"$VERSION_ID\",\"percentage\":100}]"
+      - name: Smoke test that exactly that version is live
+        run: |
+          if [ "$MODE" = staging ]; then URL=https://learn-mcp-step-21-staging.akn-shazil-4.workers.dev; else URL=https://learn-mcp-step-21.akn-shazil-4.workers.dev; fi
+          npm run smoke -- --url "$URL" --env "$MODE" --version "$VERSION_ID"

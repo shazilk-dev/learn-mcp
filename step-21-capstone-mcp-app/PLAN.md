@@ -307,12 +307,12 @@ My manual steps: none.
 Commit: Phase 4 was not committed before Phase 5 started, and both phases changed `src/order-tools.ts` and `src/server.ts`, so phases 4 and 5 go in **one commit**: everything changed under `step-21-capstone-mcp-app/` · message `step-21: widgets, purchase-order workflow, resources and prompts [skip deploy]`
 
 ### Phase 6: Safety and proof
-Status: `in progress` (everything built and green 2026-12-13; only the eval gate run is left, waiting for my API key in step 21's `.dev.vars`)
+Status: `done` (017e114; eval gate run 2026-12-13: **24 of 25**, gate 22, Haiku `claude-haiku-5-5`, $0.006, results in `evals/results-2026-12-13T16-49-01-557Z-claude-haiku-5-5.md`. The one miss, case 17 (Roman Urdu delivery with 2 damaged tins), opened the order with `get_purchase_order` before `record_delivery`: a sensible look-first, but the scorer judges the first tool, so it counts as a miss. Left as it is, not tuned to pass.)
 
 - [x] `SECURITY.md`: threat model with a test for each risk (token audience, least privilege per role, confirmations, prompt injection in supplier notes, return terms, order notes and CSV cells, CSV formula cells, WhatsApp link built safely, secrets, audit). 16 risks, each with its proof; honest limits (no rate limit since the Durable Object went, two-call word relayed by the model, shortage claims not closed by a tool).
 - [x] `ARCHITECTURE.md` and `scripts/check-architecture.sh` updated for the new shape (rules and code never changed in the same commit: they go in their own commit, and no code changed with them).
 - [x] Structured logs and traces through `observe.ts`; `OBSERVABILITY.md`; a test that logs hold no arguments, emails or tokens.
-- [ ] `evals/`: 25 realistic prompts (staff and manager, English and Roman Urdu) with the expected tool and screen; `evals/tools.json` contract; `npm run evals:gate` (Haiku, tool choice only; API budget left about $0.53). *(Built and its scorer tested; the gate run waits for `ANTHROPIC_API_KEY` in step 21's `.dev.vars`, which I add myself.)*
+- [x] `evals/`: 25 realistic prompts (staff and manager, English and Roman Urdu) with the expected tool and screen; `evals/tools.json` contract; `npm run evals:gate` (Haiku, tool choice only; API budget left about $0.53). Gate run 2026-12-13: 24 of 25 (spent $0.006; all runs $0.400 of $0.90).
 - [x] `TESTING.md` lists every test command.
 
 Done when: every check is green and the eval gate passes its threshold locally.
@@ -329,22 +329,38 @@ Commits (two, because a rule and its code never share a commit):
 2. `step-21-capstone-mcp-app/ARCHITECTURE.md`, `step-21-capstone-mcp-app/scripts/check-architecture.sh` · message `step-21: architecture rules for the inventory shape [skip deploy]`
 
 ### Phase 7: Deploy and release (needs my approval)
-Status: `not started`
+Status: `in progress` (local part done 2026-12-13; cloud steps wait for me)
 
-- [ ] **Release checklist with rollback (change 2):** `RELEASE.md` with the steps before a release (tests, eval gate, migrations on staging first, smoke, cross-tenant e2e on staging), the release (staging → approval → production), checks after (smoke, `/health` version, one tool call), and **rollback**: `cf workers versions list`, then deploy the previous version (`cf workers deployments create` with the old version id at 100 percent), plus the database rule (migrations only add, never drop, so the old version still runs).
-- [ ] Neon project `stockroom-inventory` with branches `production` and `staging`; owner connection strings in git-ignored files only. *(me, step by step)*
-- [ ] Two Hyperdrive configs (caching off): Claude writes the `npx cf hyperdrive create` commands; I run them in my own terminal. *(me)*
-- [ ] D1 databases created and auth migrations applied (`--local` first, then remote). *(Claude, with my approval)*
-- [ ] Neon migrations on staging, then production. *(Claude, with my approval)*
-- [ ] Secrets per Worker (`BETTER_AUTH_SECRET`, `CONFIRM_STATE_SECRET`): Claude writes `cf workers secrets update`; I run them. *(me)*
-- [ ] GitHub Environments `step-21-staging` and `step-21-production`, secrets and token checked for account 4. *(me)*
-- [ ] Deploy staging, smoke test, cross-tenant e2e on staging; then production after approval. *(with my approval)*
-- [ ] Practise one rollback on staging with RELEASE.md and record it.
+- [x] **Release checklist with rollback (change 2):** `RELEASE.md` with the steps before a release (tests, eval gate, migrations on staging first, smoke, cross-tenant suite on staging), the release (staging → approval → production), checks after (smoke, `/health` version, one tool call), and **rollback**: `cf workers versions list`, then `cf workers deployments create` with the old version id at 100 percent (by hand or the `step-21 rollback` workflow), plus the database rule (migrations only add, so the old version still runs).
+- [x] Local preparation (Claude, no cloud): `cloudflare.config.ts` in two modes (placeholder ids until the resources exist); `deploy:staging`, `build:ci`, `build:ci:staging`, `db:migrate:staging`, `db:seed:staging`, `test:e2e` scripts; the end-to-end suite back (`test/e2e/`, 8 tests: the real Worker on a real Postgres as `app_connector`); `.github/workflows/step-21.yml` and `step-21-rollback.yml`.
+- [x] Neon project `stockroom-inventory` with branches `production` and `staging`; owner connection strings in git-ignored files only. *(me, step by step)* Done 2026-12-13 (`.env.staging`, `.env.production`).
+- [x] Neon migrations on staging, then production, and the `app_connector` password set on each branch. *(Claude runs the migrations with my approval; I set the passwords)* Staging migrated 2026-12-13 (6 migrations, endpoint `ep-steep-flower-bi279c6i`, a re-run applies nothing) and seeded with both demo shops (60 and 15 products, ANALYZE run). Production migrated 2026-12-13 after my explicit approval (endpoint `ep-proud-dream-bifinit1`, a different endpoint from staging). Staging `app_connector` password set by me.
+- [x] Two Hyperdrive configs (caching off): I run `scripts/new-hyperdrive.ps1` in my own terminal. *(me)* Staging done 2026-12-13: `learn-mcp-step-21-staging` (`1a9d4814c6f94df2a79ed6215aacdcd4`), checked read-only: caching disabled, user `app_connector`, staging endpoint. Production done 2026-12-13: `learn-mcp-step-21` (`5f96ec4fdf81436ab94d22876d5ec2a8`), checked: caching disabled, `app_connector`, production endpoint. `cf deploy --prebuilt --mode staging --dry-run` passes (1.2 MB gzipped).
+- [x] D1 databases created and auth migrations applied (`--local` first, then remote). *(Claude, with my approval)* Created 2026-12-13 in APAC: `learn-mcp-step-21-staging-auth` (`b94dd348-…`) and `learn-mcp-step-21-auth` (`aee2ea13-…`), ids in `cloudflare.config.ts`. Migration `0001_better_auth.sql` applied locally and to both remote databases.
+- [x] Secrets per Worker (`BETTER_AUTH_SECRET`, `CONFIRM_STATE_SECRET`) (both Workers): Claude writes `cf workers secrets update`; I run them. *(me)*
+- [x] GitHub Environments `step-21-staging` and `step-21-production`, secrets and token checked for account 4. *(me)*
+- [x] Deploy staging, smoke test, cross-tenant suite on staging; then production after approval. *(with my approval)* Staging deployed 2026-12-13 with my approval: version `4fa07e00-7eae-43ea-8c5d-4cc310c73a75`, https://learn-mcp-step-21-staging.akn-shazil-4.workers.dev, `/health` says staging and that version. Sign-in URLs not called until the secrets are set (lesson from step 11). Staging secrets set by me (version `71540250-ba71-453d-9c63-50e571540df4`); smoke test 7/7 PASS after a 16-minute wait. GitHub Environments `step-21-staging`, `step-21-production` (me as required reviewer, `main` only), CI token `learn-mcp-step-21-ci` (Workers Scripts, D1, Hyperdrive Edit, account 4) and `ANTHROPIC_API_KEY` set by me 2026-12-13. **Cross-tenant suite on staging Neon: 147/147 passed** (19 min from Pakistan to Singapore); afterwards staging held exactly the two demo shops (60 and 15 products, 2,906 movements, as seeded), so the tests left nothing behind.
+- [x] Practise one rollback on staging with RELEASE.md and record it. Done 2026-12-14 with my approval (copy into NOTES.md when it is written):
+  1. Live before: `71540250-ba71-453d-9c63-50e571540df4` (the version with both secrets).
+  2. `cf deploy --prebuilt --mode staging --message "rollback practice"` gave `d728c679-0653-4bf5-9476-02c39952872c`; `/health` showed it.
+  3. `npm run versions -- --worker learn-mcp-step-21-staging` listed 4 versions, newest `d728c679`.
+  4. `cf workers deployments create --mode staging --worker learn-mcp-step-21-staging --strategy percentage --versions '[{"version_id":"71540250-…","percentage":100}]'` made deployment `c7135396-0792-4176-8f34-46012f639197`.
+  5. `npm run smoke -- --url …staging… --env staging --version 71540250-…`: 7/7 PASS, live version `71540250`. Staging stays on it (same code).
+- Production deployed 2026-12-14 with my approval: version `0adf47e2-f486-473e-80f0-62960a272592`, https://learn-mcp-step-21.akn-shazil-4.workers.dev, `/health` says production; bindings `learn-mcp-step-21-auth`, Hyperdrive `5f96ec4f…`, Workflow `learn-mcp-step-21-purchase-orders`. Production secrets set by me (version `829bbfc9-94a5-4457-a535-7537bf8498a4`); **production smoke 7/7 PASS** 2026-12-14. Old step URLs checked the same day: steps 4 to 20 and step 18 staging answer 401, steps 1 to 3 (no sign-in) answer 406 to a bare POST, so all are up.
+- Seeded production 2026-12-14 with my approval: Noor Traders (demo) under my company `dCWZBPkm4a9pKMWGgqK6sfA5VAd2d8v3` (60 products, 12 suppliers, 2,593 movements, 4 orders, ANALYZE run), on endpoint `ep-proud-dream-bifinit1`.
+- **Bug found at my sign-up:** I typed my name, but my account and company were named after my email. The sign-up script read `name.value`, and a bare `name` in a browser is `window.name` (a built-in string), not the input, so it was always empty and fell back to the email. Carried from earlier steps. Fixed in `src/pages.ts` (read by id); the pages also still said "Stockroom sales" and the consent screen described the step 20 sales app's rights, now rewritten to this app's real rights and exactly which actions confirm (approve, cancel, price-list import, settings, removing a person). New `test/pages.test.ts` (6 tests) fails on the old page and passes on the new. Worker tests 179. Deployed 2026-12-14 with my approval: staging `71d776a3-12d5-4924-99e6-45720e78c027`, production `299c8b24-56ed-4be4-9e1e-cd88dc314761`, smoke PASS on both, and the live `/sign-in` and `/consent` pages checked. My account corrected in the production D1 with my approval (two UPDATEs by id, 1 row each): company `Noor Traders`, owner `Shazil Khan`.
 - [ ] Sign up both companies, seed data, roles set: I am the owner of Noor Traders (demo); a second account as staff; Abdullah owns Karachi Kiryana (demo) for ChatGPT.
 
 Done when: both `/mcp` URLs answer 401 without a token, smoke passes on both, the rollback practice is recorded, and the old step URLs still answer.
-My manual steps: Neon project and branches, Hyperdrive commands, secrets, GitHub environments, approvals.
-Commit: `cloudflare.config.ts`, `RELEASE.md`, `.github/workflows/step-21.yml`, `package.json` · message `step-21: staging and production with release checklist [skip deploy]`
+My manual steps: Neon project and branches, `app_connector` passwords, Hyperdrive commands, secrets, GitHub environments, approvals (detailed list in the session reply of 2026-12-13).
+
+Result so far 2026-12-13: `typecheck` passes; `test:worker` 173; `test:sql` 147; `test:e2e` 8 (new); checks green. Read-only check of account 4: D1 3/10, Hyperdrive 6/10 (as in 2.8). No resource created.
+- **Found by the end-to-end tests: a 6-second stock query.** Right after a bulk seed, Postgres's statistics still said the tables were nearly empty, so the planner worked out the `stock_on_hand` view once per product (60 × 2,594 movements): 6.1 s, past the Worker's 3 s limit. `show_stock`, `get_product`, `suggest_reorder` and the dashboard all use that query. After `ANALYZE`: 9.5 ms. It failed 8 runs in 10 before the fix and 0 in 13 after. The seed script now runs `ANALYZE` after loading (the production seed in this phase is exactly that case), and so does the e2e seed helper. Autovacuum would have fixed it later, but the first calls after setup would have timed out.
+- **Found while porting the e2e suite:** the `tests/tenancy` helpers send calls through the recording fake, so the e2e file has its own call path to the real Worker (as step 20's had).
+- A delivery where received + short covers the whole order makes it `received` (the shortage claim stays open). That's the designed rule (the SQL tests say so); my first e2e expectation was wrong, not the code.
+- Both environments are in account 4 (plan 2.8), so the rollback workflow takes the environment as an input.
+
+Commit (after the cloud steps, with the real ids): `step-21-capstone-mcp-app/cloudflare.config.ts`, `RELEASE.md`, `package.json`, `scripts/seed.ts`, `scripts/smoke.ts`, `scripts/new-hyperdrive.ps1`, `test/e2e/`, `vitest.e2e.config.ts`, `PLAN.md`, and `src/pages.ts`, `test/pages.test.ts`, `evals/results-2026-12-13T16-49-01-557Z-claude-haiku-5-5.md`, `evals/spend.json`, `.github/workflows/step-21.yml`, `.github/workflows/step-21-rollback.yml` · message `step-21: staging and production with release checklist [skip deploy]`
 
 ### Phase 8: Client tests and evaluation
 Status: `not started`
@@ -476,6 +492,8 @@ Core rows: remote server and tools (3) · sign-in, many companies (1, 2, 7) · t
 
 - **2026-12-13** Phases 4 and 5 committed together (f50f50f). Phase 6 built: SECURITY.md (16 risks with proofs), OBSERVABILITY.md, TESTING.md, 25-prompt eval set with scorer tests, two new injection tests (order note, CSV cells) and an inventory log test; architecture rules 2 and 9 to 11 rewritten and proved with planted violations. 173 Worker tests, 147 SQL tests, checks green. Eval gate not run yet: no API key in step 21's `.dev.vars`. No cloud resources touched.
 
+- **2026-12-13** Phase 6 committed (017e114, one commit; eval gate still waits for my key). Phase 7 local part: two-mode config, RELEASE.md, CI and rollback workflows, e2e suite (8). The e2e tests found a 6 s stock query after a bulk seed (stale planner statistics); the seed now runs ANALYZE (9.5 ms). Account 4 checked read-only: D1 3/10, Hyperdrive 6/10. No cloud resources created.
+
 ---
 
-**Next action:** Me: add `ANTHROPIC_API_KEY` to `step-21-capstone-mcp-app/.dev.vars` (from step 20's, in my editor), then say "run the eval gate". Claude runs `npm run evals:gate` (about $0.01), records the result, and Phase 6 is done. Then I make the two commits listed in the Phase 6 section, and say "start Phase 7" (deploy, needs my approval). Docker Desktop with container `s21-pg` is needed for `npm run test:sql`.
+**Next action:** Me: commit Phase 7 in GitHub Desktop (`[skip deploy]`), then try "Which items are running low?" in claude.ai on production. Left in Phase 7: the staff account and Abdullah's Karachi Kiryana company.
