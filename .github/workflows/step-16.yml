@@ -49,7 +49,7 @@ jobs:
           cache: npm
           cache-dependency-path: step-16-security-hardening/package-lock.json
       - run: npm ci
-      - name: Security checks (static: no token passthrough, no HTML injection, no hard-coded secrets)
+      - name: "Security checks (static: no token passthrough, no HTML injection, no hard-coded secrets)"
         run: bash scripts/check-security.sh
       - name: Create the two databases
         run: |
