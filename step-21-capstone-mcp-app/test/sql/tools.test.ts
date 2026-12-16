@@ -163,6 +163,9 @@ describe("purchase orders: draft, submit, approve, deliver", () => {
     expect(first[0]!.total_rs).toBe(10 * 9500 + 50 * 150);
     const again = await as(staff, (q) => addToOrder(q, staff, [{ sku: "RICE-25", qty: 5 }]));
     expect(again[0]).toMatchObject({ po_number: "PO-0001", created: false });
+    // The answer shows what the draft holds now, so an add on top of an add is seen at once (the 28 -> 56 case).
+    expect(first[0]!.added[0]).toMatchObject({ qty: 10, on_draft: 10 });
+    expect(again[0]!.added[0]).toMatchObject({ qty: 5, on_draft: 15 });
     const order = await as(staff, (q) => getOrder(q, staff, "1"));
     expect(order.lines.find((l) => l.sku === "RICE-25")!.qty_ordered).toBe(15);
   });
@@ -298,11 +301,18 @@ describe("reorder suggestions and the dashboard", () => {
     expect(r.slow.map((s) => s.sku)).toEqual(["TEA-950"]);
     await as(staff, (q) => addToOrder(q, staff, [{ sku: "OIL-5L", qty: 24 }]));
     const after = await as(staff, (q) => suggestReorder(q, staff, 3));
-    expect(after.reorder.find((s) => s.sku === "OIL-5L")).toMatchObject({ suggested_qty: 0, on_order: 24 });
+    // A draft is NOT an order: nothing is on order yet, and the wording says so.
+    const inDraft = after.reorder.find((s) => s.sku === "OIL-5L");
+    expect(inDraft).toMatchObject({ suggested_qty: 0, on_order: 0, in_draft: 24 });
+    expect(inDraft?.why).toMatch(/NOT sent yet/);
+    await as(staff, (q) => submitOrder(q, staff, "PO-0001"));
+    const sent = (await as(staff, (q) => suggestReorder(q, staff, 3))).reorder.find((s) => s.sku === "OIL-5L");
+    expect(sent).toMatchObject({ suggested_qty: 0, on_order: 24, in_draft: 0 });
+    expect(sent?.why).toMatch(/already ordered/);
   });
 
   it("the quantity rule on its own", () => {
-    const row = { avgDailySales: 0, sold28d: 0, leadTimeDays: 2, onHand: 0, onOrder: 0, packSize: 6, reorderPoint: 10 };
+    const row = { avgDailySales: 0, sold28d: 0, leadTimeDays: 2, onHand: 0, onOrder: 0, inDraft: 0, packSize: 6, reorderPoint: 10 };
     expect(suggestedQty(row, 3)).toBe(12); // no sales: back above the reorder point, in packs
     expect(suggestedQty({ ...row, sold28d: 28, onHand: 100 }, 3)).toBe(0);
   });

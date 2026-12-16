@@ -71,6 +71,7 @@ function StockTable() {
     <>
       {count(l.on_hand)} <span className="sub">{unitWord(l.on_hand, l.unit)}</span>
       {l.on_order > 0 && <span className="sku">+{count(l.on_order)} on order</span>}
+      {l.in_draft > 0 && <span className="sku">{count(l.in_draft)} in a draft, not sent</span>}
     </>,
     daysLeft(l.days_of_cover, l.on_hand),
     <StatusChip status={l.status} />,

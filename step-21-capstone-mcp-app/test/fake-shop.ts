@@ -71,7 +71,7 @@ export function useFakeShop(options: ShopOptions = {}) {
     // stock.ts STOCK_ROWS_SQL (show_stock, suggest_reorder, dashboard...)
     if (/^WITH sold AS/.test(sql.trim())) {
       return [
-        { id: 11, sku: "OIL-5L", name: "Cooking Oil 5 L", category: "Oil", unit: "piece", active: true, reorder_point: 30, on_hand: onHand, sold: 56, on_order: 0, supplier: SUPPLIER.name, lead_time_days: 2, pack_size: 4, unit_cost_paisa: "260000", days_of_cover: "9.0", status: "low" },
+        { id: 11, sku: "OIL-5L", name: "Cooking Oil 5 L", category: "Oil", unit: "piece", active: true, reorder_point: 30, on_hand: onHand, sold: 56, on_order: 0, in_draft: 0, supplier: SUPPLIER.name, lead_time_days: 2, pack_size: 4, unit_cost_paisa: "260000", days_of_cover: "9.0", status: "low" },
       ];
     }
     // save_product's supplier price

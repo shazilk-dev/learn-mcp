@@ -34,7 +34,8 @@ export interface StockRow {
   active: boolean;
   reorderPoint: number;
   onHand: number;
-  onOrder: number; // still expected on open orders (draft to partly received)
+  onOrder: number; // still expected on orders that were SENT (submitted, approved, partly received)
+  inDraft: number; // on draft orders: nobody has been asked for these yet
   sold28d: number;
   avgDailySales: number;
   daysOfCover?: number; // undefined = no sales in the window
@@ -79,7 +80,9 @@ WITH sold AS (
   WHERE dl.org_id = $1
   GROUP BY dv.po_id, dl.product_id
 ), on_order AS (
-  SELECT l.product_id, sum(greatest(l.qty_ordered - coalesce(got.units, 0), 0))::int AS units
+  SELECT l.product_id,
+         coalesce(sum(greatest(l.qty_ordered - coalesce(got.units, 0), 0)) FILTER (WHERE po.status <> 'draft'), 0)::int AS units,
+         coalesce(sum(l.qty_ordered) FILTER (WHERE po.status = 'draft'), 0)::int AS draft_units
   FROM purchase_order_lines l
   JOIN purchase_orders po ON po.org_id = l.org_id AND po.id = l.po_id
   LEFT JOIN got ON got.po_id = l.po_id AND got.product_id = l.product_id
@@ -87,7 +90,7 @@ WITH sold AS (
   GROUP BY l.product_id
 ), base AS (
   SELECT p.id, p.sku, p.name, p.category, p.unit, p.active, p.reorder_point,
-         h.on_hand, coalesce(sold.sold, 0) AS sold, coalesce(on_order.units, 0) AS on_order,
+         h.on_hand, coalesce(sold.sold, 0) AS sold, coalesce(on_order.units, 0) AS on_order, coalesce(on_order.draft_units, 0) AS in_draft,
          pref.supplier, coalesce(pref.lead_time_days, 0) AS lead_time_days, coalesce(pref.pack_size, 1) AS pack_size,
          coalesce(pref.unit_cost_paisa, cheapest.unit_cost_paisa) AS unit_cost_paisa
   FROM products p
@@ -98,7 +101,7 @@ WITH sold AS (
   LEFT JOIN on_order ON on_order.product_id = p.id
   WHERE p.org_id = $1 AND (p.active OR p.id = ANY($3::bigint[]))
 )
-SELECT id, sku, name, category, unit, active, reorder_point, on_hand, sold, on_order, supplier, lead_time_days, pack_size,
+SELECT id, sku, name, category, unit, active, reorder_point, on_hand, sold, on_order, in_draft, supplier, lead_time_days, pack_size,
        unit_cost_paisa::text AS unit_cost_paisa,
        CASE WHEN sold > 0 THEN round(on_hand * ${SALES_WINDOW_DAYS}.0 / sold, 1) END AS days_of_cover,
        CASE WHEN on_hand <= 0 THEN 'out'
@@ -120,6 +123,7 @@ const toStockRow = (r: Row): StockRow => {
     reorderPoint: toNumber(r.reorder_point),
     onHand: toNumber(r.on_hand),
     onOrder: toNumber(r.on_order),
+    inDraft: toNumber(r.in_draft),
     sold28d: sold,
     avgDailySales: Math.round((sold / SALES_WINDOW_DAYS) * 10) / 10,
     ...(r.days_of_cover !== null && r.days_of_cover !== undefined ? { daysOfCover: Number(r.days_of_cover) } : {}),

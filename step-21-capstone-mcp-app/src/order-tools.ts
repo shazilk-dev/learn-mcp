@@ -202,6 +202,8 @@ export function registerOrderTools(server: McpServer, db: Db, who: TenantContext
       }),
   );
 
+  const anyAlreadyThere = (orders: { added: { qty: number; on_draft: number }[] }[]) => orders.some((o) => o.added.some((a) => a.on_draft > a.qty));
+
   server.registerTool(
     "add_to_order",
     {
@@ -209,14 +211,15 @@ export function registerOrderTools(server: McpServer, db: Db, who: TenantContext
       description:
         "Adds one or many items to the supplier's open DRAFT order (starts a new draft if there is none), in one call. Without a supplier, " +
         "each item goes to its preferred supplier, so one call can fill several suppliers' drafts. Adding an item already on the draft adds to its " +
-        "quantity. All or nothing: if any line is wrong, nothing is added and the error lists every bad line. Nothing is sent to anyone: " +
+        "quantity (the answer says so). Do NOT call it for items the person is adding on the REORDER FORM screen: they tap Add to order there, and a second add here would double the quantity. " +
+        "All or nothing: if any line is wrong, nothing is added and the error lists every bad line. Nothing is sent to anyone: " +
         "the draft must be submitted (submit_order) and approved by a manager first.",
       inputSchema: z.object({
         items: z.array(z.object({ sku, qty })).min(1).max(MAX_LINES).describe(`The items, up to ${MAX_LINES}. Each sku once.`),
         supplier: supplierName.optional().describe("Order everything from this supplier. Leave it out to use each item's preferred supplier."),
       }),
       outputSchema: z.object({
-        orders: z.array(z.object({ po_number: z.string(), supplier: z.string(), created: z.boolean(), added: z.array(z.object({ sku: z.string(), name: z.string(), qty: z.number(), unit_cost_rs: z.number() })), total_rs: z.number() })),
+        orders: z.array(z.object({ po_number: z.string(), supplier: z.string(), created: z.boolean(), added: z.array(z.object({ sku: z.string(), name: z.string(), qty: z.number(), on_draft: z.number(), unit_cost_rs: z.number() })), total_rs: z.number() })),
       }),
       annotations: write,
     },
@@ -224,8 +227,16 @@ export function registerOrderTools(server: McpServer, db: Db, who: TenantContext
       asCompany("add_to_order", async (query) => {
         const orders = await addToOrder(query, who, args.items, args.supplier);
         const text = orders
-          .map((o) => `${o.created ? "Started" : "Added to"} draft ${o.po_number} for ${o.supplier}: ${o.added.map((a) => `${a.qty} x ${a.sku}`).join(", ")}. Draft total ${formatRs(o.total_rs)}.`)
-          .join("\n") + "\nIt is still a draft: submit it with submit_order when it is complete.";
+          .map((o) => {
+            // A line that was already on the draft grows: say so, so a double add is seen at once.
+            const items = o.added.map((a) => (a.on_draft > a.qty ? `${a.qty} x ${a.sku} (it was already on the draft: the draft now has ${a.on_draft})` : `${a.qty} x ${a.sku}`)).join(", ");
+            return `${o.created ? "Started" : "Added to"} draft ${o.po_number} for ${o.supplier}: ${items}. Draft total ${formatRs(o.total_rs)}.`;
+          })
+          .join("\n") +
+          (anyAlreadyThere(orders)
+            ? "\nCheck with the person that they meant to add on top. If not, set the right quantity with update_order_line (before submit_order)."
+            : "") +
+          "\nIt is still a draft: submit it with submit_order when it is complete.";
         return { content: [{ type: "text" as const, text }], structuredContent: { orders } };
       }),
   );

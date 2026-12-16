@@ -11,7 +11,7 @@ import type { TenantContext } from "./tenant";
 // The reorder rule is a fixed, tested calculation, not instructions to the
 // model (PLAN.md 2.7: why Skills were left out):
 //   order enough to last the supplier's lead time + the safety days + two more
-//   weeks, minus what is on the shelf and what is already on order, rounded UP
+//   weeks, minus what is on the shelf, on sent orders and in drafts, rounded UP
 //   to the supplier's pack size.
 // ---------------------------------------------------------------------------
 
@@ -27,10 +27,11 @@ export interface Suggestion {
   unit: string;
   status: "low" | "out";
   on_hand: number;
-  on_order: number;
+  on_order: number; // on orders that were sent
+  in_draft: number; // on drafts that were NOT sent: not ordered yet
   avg_daily_sales: number;
   days_of_cover?: number;
-  suggested_qty: number; // 0 = enough is already on order
+  suggested_qty: number; // 0 = enough is already on order or in a draft
   pack_size: number;
   unit_cost_rs?: number;
   estimated_cost_rs?: number;
@@ -39,11 +40,12 @@ export interface Suggestion {
 }
 
 // The quantity for one product, as a pure function so it is easy to test.
-export function suggestedQty(row: Pick<StockRow, "avgDailySales" | "sold28d" | "leadTimeDays" | "onHand" | "onOrder" | "packSize" | "reorderPoint">, safetyDays: number): number {
+export function suggestedQty(row: Pick<StockRow, "avgDailySales" | "sold28d" | "leadTimeDays" | "onHand" | "onOrder" | "inDraft" | "packSize" | "reorderPoint">, safetyDays: number): number {
   const daily = row.sold28d / 28;
   // No recent sales: just get back above the shop's own reorder point.
   const target = daily > 0 ? Math.ceil(daily * (row.leadTimeDays + safetyDays + COVER_AFTER_ARRIVAL_DAYS)) : row.reorderPoint + 1;
-  const need = Math.max(0, target - row.onHand - row.onOrder);
+  // Drafts count too, so adding the suggestion never doubles a line that is already in a draft (the wording below says they are NOT ordered yet).
+  const need = Math.max(0, target - row.onHand - row.onOrder - row.inDraft);
   const pack = Math.max(1, row.packSize);
   return Math.ceil(need / pack) * pack;
 }
@@ -57,7 +59,9 @@ export async function suggestReorder(query: Query, who: Who, safetyDays: number,
       const cover = r.daysOfCover !== undefined ? `${r.daysOfCover} days of stock left` : "no sales in the last 4 weeks";
       const why =
         qty === 0
-          ? `${r.onOrder} already on order, enough for now`
+          ? r.onOrder > 0
+            ? `${r.onOrder} already ordered, enough for now${r.inDraft > 0 ? ` (plus ${r.inDraft} in a draft)` : ""}`
+            : `${r.inDraft} in a draft order that is NOT sent yet: submit it, because nothing is ordered until then`
           : r.status === "out"
             ? "out of stock"
             : `${cover}; ${r.supplier ?? "the supplier"} takes ${r.leadTimeDays} days to deliver`;
@@ -68,6 +72,7 @@ export async function suggestReorder(query: Query, who: Who, safetyDays: number,
         status: r.status,
         on_hand: r.onHand,
         on_order: r.onOrder,
+        in_draft: r.inDraft,
         avg_daily_sales: r.avgDailySales,
         ...(r.daysOfCover !== undefined ? { days_of_cover: r.daysOfCover } : {}),
         suggested_qty: qty,

@@ -45,8 +45,10 @@ export function createServer(db: Db, who: TenantContext, services: Services): Mc
       instructions:
         "Stockroom Inventory: stock, suppliers and purchase orders for the signed-in user's shop. " +
         "Staff often write in Roman Urdu or simple English: answer in the language they use, in short sentences. " +
-        "Pick the screen from what the person wants: a stock question -> show_stock; what to order ('kya mangwana hai') -> suggest_reorder; " +
-        "one order -> get_purchase_order; an overview ('dukaan kaisi chal rahi hai') -> show_dashboard. Each also answers in text.",
+        "In this app 'order' means buying stock from a supplier (a purchase order), never food: 'what should we order' is a stock question, so call suggest_reorder, don't ask what they want to eat. " +
+        "Pick the screen from what the person wants: a stock question -> show_stock; what to order ('kya mangwana hai', 'what should we order') -> suggest_reorder; " +
+        "one order -> get_purchase_order; an overview ('dukaan kaisi chal rahi hai') -> show_dashboard. Each also answers in text. " +
+        "When the reorder form is open the person adds items with its own Add to order button: never add the same items again with add_to_order, because adding to a line already on the draft adds on top.",
     },
   );
 

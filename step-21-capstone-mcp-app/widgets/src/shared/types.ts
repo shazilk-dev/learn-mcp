@@ -16,6 +16,7 @@ export interface StockLine {
   unit: string;
   on_hand: number;
   on_order: number;
+  in_draft: number;
   reorder_point: number;
   avg_daily_sales: number;
   days_of_cover?: number;
@@ -36,6 +37,7 @@ export interface ReorderLine {
   status: "low" | "out";
   on_hand: number;
   on_order: number;
+  in_draft: number;
   avg_daily_sales: number;
   days_of_cover?: number;
   suggested_qty: number;
@@ -54,7 +56,7 @@ export interface ReorderResult {
 
 // What add_to_order answers: one entry per supplier draft it touched.
 export interface AddedResult {
-  orders: { po_number: string; supplier: string; created: boolean; added: { sku: string; name: string; qty: number; unit_cost_rs: number }[]; total_rs: number }[];
+  orders: { po_number: string; supplier: string; created: boolean; added: { sku: string; name: string; qty: number; on_draft: number; unit_cost_rs: number }[]; total_rs: number }[];
 }
 
 export type OrderStatus = "draft" | "submitted" | "approved" | "rejected" | "partially_received" | "received" | "cancelled";

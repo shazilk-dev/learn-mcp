@@ -29,7 +29,8 @@ const stockLineOut = z.object({
   category: z.string(),
   unit: z.string(),
   on_hand: z.number(),
-  on_order: z.number(),
+  on_order: z.number().describe("Units on orders that were sent to the supplier and have not arrived yet."),
+  in_draft: z.number().describe("Units on draft orders that nobody has sent yet. NOT ordered until the draft is submitted and approved."),
   reorder_point: z.number(),
   avg_daily_sales: z.number().describe("Units sold per day, over the last 4 weeks."),
   days_of_cover: z.number().optional().describe("Days the stock lasts at that speed; missing when nothing sold."),
@@ -44,6 +45,7 @@ const stockLine = (r: StockRow): z.infer<typeof stockLineOut> => ({
   unit: r.unit,
   on_hand: r.onHand,
   on_order: r.onOrder,
+  in_draft: r.inDraft,
   reorder_point: r.reorderPoint,
   avg_daily_sales: r.avgDailySales,
   ...(r.daysOfCover !== undefined ? { days_of_cover: r.daysOfCover } : {}),
@@ -68,6 +70,7 @@ export const reorderOut = z.object({
       status: z.enum(["low", "out"]),
       on_hand: z.number(),
       on_order: z.number(),
+      in_draft: z.number(),
       avg_daily_sales: z.number(),
       days_of_cover: z.number().optional(),
       suggested_qty: z.number(),
@@ -98,7 +101,7 @@ export const dashboardOut = z.object({
 });
 
 const lineText = (l: z.infer<typeof stockLineOut>) =>
-  `- ${l.sku} ${l.name}: ${l.on_hand} ${l.unit}${l.days_of_cover !== undefined ? `, ${l.days_of_cover} days left` : ""}${l.on_order ? `, ${l.on_order} on order` : ""} [${l.status}]`;
+  `- ${l.sku} ${l.name}: ${l.on_hand} ${l.unit}${l.days_of_cover !== undefined ? `, ${l.days_of_cover} days left` : ""}${l.on_order ? `, ${l.on_order} on order` : ""}${l.in_draft ? `, ${l.in_draft} in a draft NOT sent yet` : ""} [${l.status}]`;
 
 export function registerStockTools(server: McpServer, db: Db, who: TenantContext, services: Services, helpers: ToolHelpers): void {
   const { asCompany, guarded } = helpers;
@@ -213,9 +216,10 @@ export function registerStockTools(server: McpServer, db: Db, who: TenantContext
       title: "Suggest what to order",
       description:
         "Suggests what to order now: every low or out product with a suggested quantity (enough for the supplier's lead time, the safety days and two " +
-        "more weeks, minus stock and what is already on order, rounded up to the pack size) and its estimated cost; plus slow movers NOT to reorder. " +
-        "Use it for 'kya mangwana hai', 'weekly reorder', 'what should I order'. Opens the REORDER FORM screen, where the user changes quantities and " +
-        "taps Add to order themselves. Without the screen, show the list and pass the items the user chose to add_to_order.",
+        "more weeks, minus stock, what is on sent orders and what is already in drafts, rounded up to the pack size) and its estimated cost; plus slow movers NOT to reorder. " +
+        "Use it for 'kya mangwana hai', 'weekly reorder', 'what should I order', 'what should we order' (in this app an order is always a purchase order for the shop, never food). Opens the REORDER FORM screen, where the user changes quantities and " +
+        "taps Add to order themselves: when the screen opens, do NOT also call add_to_order for those items (that would add them twice); say that the form is open and wait. " +
+        "Without the screen, list the items and, once the user says which and how many, pass them to add_to_order.",
       inputSchema: z.object({ supplier: supplierName.optional().describe("Only this supplier's products.") }),
       outputSchema: reorderOut,
       annotations: readOnly,
@@ -230,7 +234,8 @@ export function registerStockTools(server: McpServer, db: Db, who: TenantContext
           order.length
             ? `Suggested order (about ${formatRs(r.estimated_total_rs)}):\n${order.map((s) => `- ${s.sku} ${s.name}: ${s.suggested_qty} ${s.unit}${s.supplier ? ` from ${s.supplier}` : ""} (${s.why})`).join("\n")}`
             : "Nothing needs ordering right now.",
-          r.reorder.length > order.length ? `Low but already on order: ${r.reorder.filter((s) => s.suggested_qty === 0).map((s) => s.sku).join(", ")}` : "",
+          r.reorder.some((s) => s.suggested_qty === 0 && s.on_order > 0) ? `Low but already ordered (sent to the supplier): ${r.reorder.filter((s) => s.suggested_qty === 0 && s.on_order > 0).map((s) => s.sku).join(", ")}` : "",
+          r.reorder.some((s) => s.suggested_qty === 0 && s.on_order === 0) ? `Low, and only in a DRAFT that is NOT sent yet (nothing is ordered until someone submits it and a manager approves it): ${r.reorder.filter((s) => s.suggested_qty === 0 && s.on_order === 0).map((s) => `${s.sku} (${s.in_draft})`).join(", ")}` : "",
           r.slow.length ? `Don't reorder (slow): ${r.slow.slice(0, 8).map((s) => `${s.sku} (${s.advice})`).join("; ")}` : "",
         ]
           .filter(Boolean)
@@ -275,7 +280,9 @@ export function registerStockTools(server: McpServer, db: Db, who: TenantContext
         "Records stock leaving the shop, MANY items in one call (up to 100): the day's sales at closing time (default), damaged goods, or own use. " +
         "Use it when staff list the day's sales in one message ('aaj 5 bag chawal, 3 tin ghee bika'): find each sku first, then send all lines at once. " +
         "All or nothing: stock never goes below zero, so if any line is more than is in stock, or a sku is unknown or repeated, NOTHING is saved and " +
-        "the error lists every bad line with the stock there is. Fix them with the user and send all lines again.",
+        "the error lists every bad line with the stock there is. Fix them with the user and send all lines again. " +
+        "Send every line of the person's message in ONE call, including a line that looks wrong: never drop it and save the others. " +
+        "If you can see a line is wrong before calling, save nothing yet and ask about it first.",
       inputSchema: z.object({
         kind: z.enum(["sale", "damage", "own_use"]).default("sale").describe("sale (default), damage, or own_use."),
         lines: z.array(z.object({ sku, qty })).min(1).max(MAX_LINES).describe(`Up to ${MAX_LINES} lines, each sku once.`),

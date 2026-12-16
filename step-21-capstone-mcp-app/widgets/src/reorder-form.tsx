@@ -66,7 +66,7 @@ function ReorderForm() {
       setAdded(result);
       // Tell the model what the user did here, so the chat can carry on from it.
       const summary = result.orders.map((o) => `${o.po_number} (${o.supplier}, ${o.added.length} item(s), draft total ${rs(o.total_rs)})`).join("; ");
-      await app?.updateModelContext({ content: [{ type: "text", text: `From the reorder form, the user added items to draft order(s): ${summary}. They are drafts: not submitted yet.` }] }).catch(() => {});
+      await app?.updateModelContext({ content: [{ type: "text", text: `From the reorder form, the user added items to draft order(s): ${summary}. They are drafts: not submitted yet. Do not add these items again with add_to_order.` }] }).catch(() => {});
     } catch (err) {
       // We don't know if it was saved. Do NOT unlock: a second tap could add everything twice.
       setProblem(`${err instanceof Error ? err.message : "The request failed."} Ask in the chat to show the draft orders before trying again, so nothing is added twice.`);
@@ -158,11 +158,11 @@ function ReorderForm() {
       )}
       {onOrder.length > 0 && (
         <details>
-          <summary>Low, but enough already on order ({onOrder.length})</summary>
+          <summary>Low, but already covered ({onOrder.length})</summary>
           <ul>
             {onOrder.map((l) => (
               <li key={l.sku}>
-                {l.name}: {units(l.on_hand, l.unit)} left, {count(l.on_order)} on order
+                {l.name}: {units(l.on_hand, l.unit)} left{l.on_order > 0 ? `, ${count(l.on_order)} on order` : ""}{l.in_draft > 0 ? `, ${count(l.in_draft)} in a draft that is not sent yet` : ""}
               </li>
             ))}
           </ul>

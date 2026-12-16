@@ -20,6 +20,7 @@ const line = (sku: string, name: string, unit: string, on_hand: number, perDay: 
   unit,
   on_hand,
   on_order: 0,
+  in_draft: 0,
   reorder_point: 10,
   avg_daily_sales: perDay,
   ...(perDay > 0 ? { days_of_cover: Math.round((on_hand / perDay) * 10) / 10 } : {}),
@@ -29,7 +30,7 @@ const line = (sku: string, name: string, unit: string, on_hand: number, perDay: 
 });
 
 const ALL: StockLine[] = [
-  line("MASALA-GAR-100", "Garam Masala 100 g", "piece", 0, 2, "out", { supplier: "Masala House", on_order: 24 }),
+  line("MASALA-GAR-100", "Garam Masala 100 g", "piece", 0, 2, "out", { supplier: "Masala House", in_draft: 24 }),
   line("OIL-COOK-5L", "Sunrise Cooking Oil 5 L tin", "piece", 18, 12, "low", { reorder_point: 30, on_order: 60 }),
   line("SUGAR-50", "Sugar 50 kg", "bag", 3, 1.2, "low", { supplier: "Sheereen Sugar Agency" }),
   line("ATTA-20", "Chakki Atta 20 kg", "bag", 14, 6, "low", { supplier: "Ravi Flour Mills", reorder_point: 15 }),
@@ -53,11 +54,11 @@ export const stock = {
 export const reorder: Record<"normal" | "nothing" | "xss", ReorderResult> = {
   normal: {
     reorder: [
-      { sku: "OIL-COOK-5L", name: "Sunrise Cooking Oil 5 L tin", unit: "piece", status: "low", on_hand: 18, on_order: 0, avg_daily_sales: 12, days_of_cover: 1.5, suggested_qty: 210, pack_size: 1, unit_cost_rs: 2950, estimated_cost_rs: 619_500, supplier: "Punjab Oil Mills (demo)", why: "1.5 days left, supplier needs 3 days" },
-      { sku: "OIL-COOK-1L", name: "Sunrise Cooking Oil 1 L pouch", unit: "piece", status: "low", on_hand: 40, on_order: 0, avg_daily_sales: 20, days_of_cover: 2, suggested_qty: 360, pack_size: 12, unit_cost_rs: 590, estimated_cost_rs: 212_400, supplier: "Punjab Oil Mills (demo)", why: "2 days left, packs of 12" },
-      { sku: "SUGAR-50", name: "Sugar 50 kg", unit: "bag", status: "low", on_hand: 3, on_order: 0, avg_daily_sales: 1.2, days_of_cover: 2.5, suggested_qty: 20, pack_size: 1, unit_cost_rs: 7200, estimated_cost_rs: 144_000, supplier: "Sheereen Sugar Agency", why: "below reorder point" },
-      { sku: "CUMIN-200", name: "White Cumin 200 g", unit: "piece", status: "out", on_hand: 0, on_order: 0, avg_daily_sales: 0.5, suggested_qty: 12, pack_size: 1, why: "out of stock, no supplier price yet" },
-      { sku: "MASALA-GAR-100", name: "Garam Masala 100 g", unit: "piece", status: "out", on_hand: 0, on_order: 24, avg_daily_sales: 2, suggested_qty: 0, pack_size: 1, unit_cost_rs: 160, estimated_cost_rs: 0, supplier: "Masala House", why: "already on order" },
+      { sku: "OIL-COOK-5L", name: "Sunrise Cooking Oil 5 L tin", unit: "piece", status: "low", on_hand: 18, on_order: 0, in_draft: 0, avg_daily_sales: 12, days_of_cover: 1.5, suggested_qty: 210, pack_size: 1, unit_cost_rs: 2950, estimated_cost_rs: 619_500, supplier: "Punjab Oil Mills (demo)", why: "1.5 days left, supplier needs 3 days" },
+      { sku: "OIL-COOK-1L", name: "Sunrise Cooking Oil 1 L pouch", unit: "piece", status: "low", on_hand: 40, on_order: 0, in_draft: 0, avg_daily_sales: 20, days_of_cover: 2, suggested_qty: 360, pack_size: 12, unit_cost_rs: 590, estimated_cost_rs: 212_400, supplier: "Punjab Oil Mills (demo)", why: "2 days left, packs of 12" },
+      { sku: "SUGAR-50", name: "Sugar 50 kg", unit: "bag", status: "low", on_hand: 3, on_order: 0, in_draft: 0, avg_daily_sales: 1.2, days_of_cover: 2.5, suggested_qty: 20, pack_size: 1, unit_cost_rs: 7200, estimated_cost_rs: 144_000, supplier: "Sheereen Sugar Agency", why: "below reorder point" },
+      { sku: "CUMIN-200", name: "White Cumin 200 g", unit: "piece", status: "out", on_hand: 0, on_order: 0, in_draft: 0, avg_daily_sales: 0.5, suggested_qty: 12, pack_size: 1, why: "out of stock, no supplier price yet" },
+      { sku: "MASALA-GAR-100", name: "Garam Masala 100 g", unit: "piece", status: "out", on_hand: 0, on_order: 0, in_draft: 24, avg_daily_sales: 2, suggested_qty: 0, pack_size: 1, unit_cost_rs: 160, estimated_cost_rs: 0, supplier: "Masala House", why: "24 in a draft order that is NOT sent yet: submit it, because nothing is ordered until then" },
     ],
     slow: [
       { sku: "TEA-ROY-950", name: "Royal Leaf Tea 950 g", unit: "piece", on_hand: 180, days_of_cover: 450, advice: "About 450 days of stock: don't reorder." },
@@ -67,7 +68,7 @@ export const reorder: Record<"normal" | "nothing" | "xss", ReorderResult> = {
   },
   nothing: { reorder: [], slow: [], estimated_total_rs: 0 },
   xss: {
-    reorder: [{ sku: "XSS-1", name: XSS, unit: "piece", status: "low", on_hand: 1, on_order: 0, avg_daily_sales: 1, days_of_cover: 1, suggested_qty: 5, pack_size: 1, unit_cost_rs: 100, estimated_cost_rs: 500, supplier: XSS, why: XSS }],
+    reorder: [{ sku: "XSS-1", name: XSS, unit: "piece", status: "low", on_hand: 1, on_order: 0, in_draft: 0, avg_daily_sales: 1, days_of_cover: 1, suggested_qty: 5, pack_size: 1, unit_cost_rs: 100, estimated_cost_rs: 500, supplier: XSS, why: XSS }],
     slow: [],
     estimated_total_rs: 500,
   },
@@ -75,8 +76,8 @@ export const reorder: Record<"normal" | "nothing" | "xss", ReorderResult> = {
 
 export const added: AddedResult = {
   orders: [
-    { po_number: "PO-0014", supplier: "Punjab Oil Mills (demo)", created: true, added: [{ sku: "OIL-COOK-5L", name: "Sunrise Cooking Oil 5 L tin", qty: 210, unit_cost_rs: 2950 }, { sku: "OIL-COOK-1L", name: "Sunrise Cooking Oil 1 L pouch", qty: 360, unit_cost_rs: 590 }], total_rs: 831_900 },
-    { po_number: "PO-0009", supplier: "Sheereen Sugar Agency", created: false, added: [{ sku: "SUGAR-50", name: "Sugar 50 kg", qty: 20, unit_cost_rs: 7200 }], total_rs: 158_400 },
+    { po_number: "PO-0014", supplier: "Punjab Oil Mills (demo)", created: true, added: [{ sku: "OIL-COOK-5L", name: "Sunrise Cooking Oil 5 L tin", qty: 210, on_draft: 210, unit_cost_rs: 2950 }, { sku: "OIL-COOK-1L", name: "Sunrise Cooking Oil 1 L pouch", qty: 360, on_draft: 360, unit_cost_rs: 590 }], total_rs: 831_900 },
+    { po_number: "PO-0009", supplier: "Sheereen Sugar Agency", created: false, added: [{ sku: "SUGAR-50", name: "Sugar 50 kg", qty: 20, on_draft: 20, unit_cost_rs: 7200 }], total_rs: 158_400 },
   ],
 };
 

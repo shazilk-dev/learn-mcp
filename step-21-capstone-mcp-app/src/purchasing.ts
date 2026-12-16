@@ -272,7 +272,10 @@ export interface AddedOrder {
   po_number: string;
   supplier: string;
   created: boolean; // a new draft was started
-  added: { sku: string; name: string; qty: number; unit_cost_rs: number }[];
+  // on_draft = what the draft holds of this product AFTER the add. It is bigger than
+  // qty when the product was already on the draft (the add is added on top), so
+  // the model and the person can see a double add at once.
+  added: { sku: string; name: string; qty: number; on_draft: number; unit_cost_rs: number }[];
   total_rs: number;
 }
 
@@ -365,7 +368,13 @@ export async function addToOrder(query: Query, who: Who, items: AddLine[], suppl
       po_number: draft.poNumber,
       supplier: group.name,
       created: draft.created,
-      added: group.lines.map((l) => ({ sku: l.sku, name: l.name, qty: l.qty, unit_cost_rs: paisaToRs(l.costPaisa) })),
+      added: group.lines.map((l) => ({
+        sku: l.sku,
+        name: l.name,
+        qty: l.qty,
+        on_draft: lines.find((x) => x.sku === l.sku)?.qtyOrdered ?? l.qty,
+        unit_cost_rs: paisaToRs(l.costPaisa),
+      })),
       total_rs: totalOf(lines),
     });
   }

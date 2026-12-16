@@ -1,7 +1,7 @@
 [
   {
     "name": "add_to_order",
-    "description": "Adds one or many items to the supplier's open DRAFT order (starts a new draft if there is none), in one call. Without a supplier, each item goes to its preferred supplier, so one call can fill several suppliers' drafts. Adding an item already on the draft adds to its quantity. All or nothing: if any line is wrong, nothing is added and the error lists every bad line. Nothing is sent to anyone: the draft must be submitted (submit_order) and approved by a manager first.",
+    "description": "Adds one or many items to the supplier's open DRAFT order (starts a new draft if there is none), in one call. Without a supplier, each item goes to its preferred supplier, so one call can fill several suppliers' drafts. Adding an item already on the draft adds to its quantity (the answer says so). Do NOT call it for items the person is adding on the REORDER FORM screen: they tap Add to order there, and a second add here would double the quantity. All or nothing: if any line is wrong, nothing is added and the error lists every bad line. Nothing is sent to anyone: the draft must be submitted (submit_order) and approved by a manager first.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -590,7 +590,7 @@
   },
   {
     "name": "record_stock_out",
-    "description": "Records stock leaving the shop, MANY items in one call (up to 100): the day's sales at closing time (default), damaged goods, or own use. Use it when staff list the day's sales in one message ('aaj 5 bag chawal, 3 tin ghee bika'): find each sku first, then send all lines at once. All or nothing: stock never goes below zero, so if any line is more than is in stock, or a sku is unknown or repeated, NOTHING is saved and the error lists every bad line with the stock there is. Fix them with the user and send all lines again.",
+    "description": "Records stock leaving the shop, MANY items in one call (up to 100): the day's sales at closing time (default), damaged goods, or own use. Use it when staff list the day's sales in one message ('aaj 5 bag chawal, 3 tin ghee bika'): find each sku first, then send all lines at once. All or nothing: stock never goes below zero, so if any line is more than is in stock, or a sku is unknown or repeated, NOTHING is saved and the error lists every bad line with the stock there is. Fix them with the user and send all lines again. Send every line of the person's message in ONE call, including a line that looks wrong: never drop it and save the others. If you can see a line is wrong before calling, save nothing yet and ask about it first.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -951,7 +951,7 @@
   },
   {
     "name": "suggest_reorder",
-    "description": "Suggests what to order now: every low or out product with a suggested quantity (enough for the supplier's lead time, the safety days and two more weeks, minus stock and what is already on order, rounded up to the pack size) and its estimated cost; plus slow movers NOT to reorder. Use it for 'kya mangwana hai', 'weekly reorder', 'what should I order'. Opens the REORDER FORM screen, where the user changes quantities and taps Add to order themselves. Without the screen, show the list and pass the items the user chose to add_to_order.",
+    "description": "Suggests what to order now: every low or out product with a suggested quantity (enough for the supplier's lead time, the safety days and two more weeks, minus stock, what is on sent orders and what is already in drafts, rounded up to the pack size) and its estimated cost; plus slow movers NOT to reorder. Use it for 'kya mangwana hai', 'weekly reorder', 'what should I order', 'what should we order' (in this app an order is always a purchase order for the shop, never food). Opens the REORDER FORM screen, where the user changes quantities and taps Add to order themselves: when the screen opens, do NOT also call add_to_order for those items (that would add them twice); say that the form is open and wait. Without the screen, list the items and, once the user says which and how many, pass them to add_to_order.",
     "inputSchema": {
       "type": "object",
       "$schema": "https://json-schema.org/draft/2020-12/schema",
