@@ -396,13 +396,13 @@ My manual steps: run the demo with Abdullah and note his reactions.
 Commit: `CLIENT.md` · message `step-21: client discovery, proposal and acceptance results [skip deploy]`
 
 ### Phase 10: Handover and submission
-Status: `not started`
+Status: `in progress` (2026-12-16: NOTES.md handover written; waiting for my demo video, defence video, required reading, commit and tag)
 
-- [ ] `NOTES.md`: live production `/mcp` URL on the first line; a line that the brief was simulated by AI and who played the client; what I built and how to run it; Mermaid architecture diagram (Worker, D1, Neon via Hyperdrive, Workflow, tenant boundary, sign-in, fallbacks); extras and the left-out lines; client support status and fallbacks; eval results; setup steps for a new client; known limits; three-minute demo script; price with reasoning; session log with who ran what.
+- [x] `NOTES.md`: live production `/mcp` URL on the first line; a line that the brief was simulated by AI and who played the client; what I built and how to run it; Mermaid architecture diagram (Worker, D1, Neon via Hyperdrive, Workflow, tenant boundary, sign-in, fallbacks); extras and the left-out lines; client support status and fallbacks; eval results; setup steps for a new client; known limits; three-minute demo script; price with reasoning; session log with who ran what.
 - [ ] Required reading: I read "Sell the work, not the software" and the three pages after it, and tell Claude which service I'd sell first, to whom and at what price per result; Claude writes the paragraph. *(me)*
 - [ ] Demo video, up to 3 minutes; link in NOTES.md. *(me)*
 - [ ] Capstone defence, up to 10 minutes (it works, one tool end to end, one tenant-isolation decision, one change I made); link in NOTES.md. *(me)*
-- [ ] Reflection: three lines at the end of NOTES.md.
+- [x] Reflection: three lines at the end of NOTES.md.
 - [ ] Practice questions answered without AI. *(me)*
 - [ ] Final run of the submission checklist and a grade out of 20 with evidence.
 - [ ] Tag `step-21-done` and push; update the form with step 21 and its URL. *(me)*
@@ -521,4 +521,4 @@ Core rows: remote server and tools (3) · sign-in, many companies (1, 2, 7) · t
 
 ---
 
-**Next action:** Me: commit Phases 8 and 9. Then Phase 10 (NOTES.md, demo video, defence video, required reading, practice questions, tag, form).
+**Next action:** Me: commit and push (NOTES.md, PLAN.md, the step-16.yml fix); record the demo and defence videos; read the four required pages and give Claude my choice; tag step-21-done; update the form.
