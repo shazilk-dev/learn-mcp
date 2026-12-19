@@ -1,6 +1,8 @@
-https://learn-mcp-step-18.akn-shazil-3.workers.dev/mcp
-
 # Step 18 notes: Deploying and testing
+
+Live server: https://learn-mcp-step-18.akn-shazil-3.workers.dev/mcp
+Route: FDE Hackathon
+Hours: build sessions 4.5 · at home 2 · total 6.5
 
 Date built: 12 and 13 December 2026. Production is `learn-mcp-step-18` on my third Cloudflare account (`learn-mcp-3`). Staging is `learn-mcp-step-18-staging` on a fourth free account (`learn-mcp-4`), at `https://learn-mcp-step-18-staging.akn-shazil-4.workers.dev`. Neon branches `step-18` (production) and `step-18-staging`, in my project for steps 14 to 20 and in its enterprise project.
 
@@ -80,6 +82,10 @@ Staging and production share no database, secret or account. The cross-tenant su
 - `claude-2.png` and `chatgpt-2.png`: "Which company am I working in?" for each user (email addresses cropped).
 - `pipeline.png`: the full pipeline, green.
 - `rollback.png`: the smoke test after the rollback.
+
+## Verification
+
+[VERIFICATION.md](VERIFICATION.md) has all four levels, rerun on **staging** as a release gate: CI checks and tests, a browser run in claude.ai on staging, and the business oracle on the staging branch (9 of 9 real cases match). I also added this gate to the release checklist in RELEASE.md. Claude wrote and ran the oracle queries for me, and the file says so.
 
 ## Reflection
 

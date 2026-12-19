@@ -1,0 +1,5 @@
+prompt: Show me a chart of our sales by month this year. Use my Stockroom step 18 staging connector.
+url: https://claude.ai/chat/a6e57097-a1c5-3a81-b4b1-e2afa540a8bf?taking_control=1
+console errors: none
+
+Show me a chart of our sales by month this year. Use my Stockroom step 18 staging connector.

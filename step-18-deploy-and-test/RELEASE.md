@@ -60,6 +60,7 @@ D1 (sign-in data) migrations are applied by hand when there is one: `CLOUDFLARE_
 - [ ] CI `test`, `eval-gate` and `deploy-staging` are green for this commit
 - [ ] The staging cross-tenant suite ran in `deploy-staging` and passed (a leak stops the release)
 - [ ] For a release that changes a tool or a screen, I ran that chat of `TEST-PLAN.md` in claude.ai on staging
+- [ ] **Verification gate** ([Agentic Application Verification](../docs/agentic-app-verification.md)): I reran the business oracle on staging (`node --env-file=.env.staging` with `verification/oracle.sql`, read-only) and compared it with the staging tools, reran the browser check on staging, and updated `VERIFICATION.md` for this commit. Any real mismatch stops the release
 - [ ] `CHANGELOG.md` is updated, and any change to a tool is on purpose
 - [ ] Migrations for this release are expand-only, and already applied to production
 - [ ] I know the version id that is live **now** (`npm run smoke` or `npm run versions`): that is my rollback target
