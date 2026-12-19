@@ -1,6 +1,8 @@
-https://learn-mcp-step-21.akn-shazil-4.workers.dev/mcp
-
 # Step 21 notes: Stockroom Inventory
+
+Live server: https://learn-mcp-step-21.akn-shazil-4.workers.dev/mcp
+Route: FDE Hackathon
+Hours: build sessions 10 · at home 4 · total 14
 
 I built this step with Claude. The client, Noor Traders, is a practice client: the brief was written by AI and it is not a real company. My brother Abdullah played the shop owner and confirmed the list of needs. My sister Maryam ran the demo and the acceptance tests (`CLIENT.md`).
 
@@ -48,7 +50,7 @@ flowchart LR
 | Business data | Neon, 3NF, migrations `db/migrations/0001` to `0006` |
 | Screens in the chat | Four screens, chosen by the model from what the person asks |
 | Safe against attack | `SECURITY.md`: 16 risks, each with its proof |
-| Proven and observable | Worker, SQL and end-to-end tests, a 25-prompt eval, one log line per call |
+| Proven and observable | Worker, SQL and end-to-end tests, a 25-prompt eval, one log line per call, and [VERIFICATION.md](VERIFICATION.md): all four levels, including a browser run in claude.ai and a business oracle on production |
 | Production | Staging and production, GitHub Actions, `RELEASE.md` with rollback |
 | A price | `CLIENT.md` section 3 and the price section below |
 

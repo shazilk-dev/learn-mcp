@@ -1,0 +1,5 @@
+prompt: Kya cheezein kam ho rahi hain? Stock dikhao.
+url: https://claude.ai/chat/6bc6f321-987a-3ab6-8ee8-8c57bb500980
+console errors: none
+
+Kya cheezein kam ho rahi hain? Stock dikhao.

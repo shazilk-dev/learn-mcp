@@ -78,7 +78,7 @@ I have no other comments from her written down.
 
 | What happened | What I did |
 | --- | --- |
-| A draft that should have held 28 garam masala held 56 (PO-0014), because `add_to_order` adds on top of a line that is already there. She submitted it and approved it 20 seconds later. The warning came only in the chat text | The answer of `add_to_order` now shows what the draft holds after the add, and the descriptions say not to add the form's items again. Deployed on 16 December. Not tried again in her chat. The cause of the double add is my best guess. PO-0014 is still approved on the demo data |
+| A draft that should have held 28 garam masala held 56 (PO-0014), because `add_to_order` adds on top of a line that is already there. She submitted it and approved it 20 seconds later. The warning came only in the chat text | The answer of `add_to_order` now shows what the draft holds after the add, and the descriptions say not to add the form's items again. Deployed on 16 December. Not tried again in her chat. The cause of the double add is my best guess. I cancelled PO-0014 on 17 December to clean the demo data (the order and its history stay in the record) |
 | She sent 400 bags of rice and 1 kg of sugar in one message. Only 17 bags were in stock. The model held back the rice but saved the sugar, so the message was not all or nothing | `record_stock_out` now tells the model to send every line in one call, or to save nothing and ask. Deployed on 16 December |
 | She asked for 10 cartons of tea. The tea's unit is a piece, so 10 pieces were added | The model said so in its answer. Not changed |
 | No figure for today's sales | Not built. It is a known limit |

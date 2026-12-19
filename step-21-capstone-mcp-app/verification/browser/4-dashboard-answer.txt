@@ -1,0 +1,5 @@
+prompt: Dukaan kaisi chal rahi hai?
+url: https://claude.ai/chat/6f9d97dd-eebd-3ae0-a5ba-ce4cff5b9c97
+console errors: none
+
+Dukaan kaisi chal rahi hai?
