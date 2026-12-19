@@ -1,0 +1,5 @@
+prompt: What was on order SO-0212? Use my Stockroom step 17 connector.
+url: https://claude.ai/chat/0c1fdbbf-eda5-3a00-a64e-35639f92eca2
+console errors: none
+
+What was on order SO-0212? Use my Stockroom step 17 connector.

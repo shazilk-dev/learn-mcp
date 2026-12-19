@@ -1,0 +1,5 @@
+prompt: Show me the latest orders. Use my Stockroom step 17 connector.
+url: https://claude.ai/chat/0cbe5d3e-f2c3-3a70-b97f-8041326aa3ce
+console errors: none
+
+Show me the latest orders. Use my Stockroom step 17 connector.

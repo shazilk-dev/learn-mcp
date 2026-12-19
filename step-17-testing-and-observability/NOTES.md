@@ -1,6 +1,8 @@
-https://learn-mcp-step-17.akn-shazil-3.workers.dev/mcp
-
 # Step 17 notes: Testing and observability
+
+Live server: https://learn-mcp-step-17.akn-shazil-3.workers.dev/mcp
+Route: FDE Hackathon
+Hours: build sessions 5 · at home 1.5 · total 6.5
 
 Date built: 11 December 2026. Worker `learn-mcp-step-17` on my third Cloudflare account (`learn-mcp-3`). Neon branch `step-17` (child of `step-16`) in my Neon project for steps 14 to 20 and in its enterprise project.
 
@@ -88,6 +90,10 @@ The cross-tenant suite runs in CI on every push, in three layers: through the Wo
 - `trace.png`: the trace of a `list_orders` call, with the `tool` and `db.transaction` spans.
 - `logs.png`: the `tool_call` log line of that call.
 - `metrics.png`: requests, errors and CPU time.
+
+## Verification
+
+[VERIFICATION.md](VERIFICATION.md) has all four levels of verification for this step: code checks, tests and evals, a browser run in claude.ai driven by a script, and a business oracle on my production branch (9 of 9 real cases match, and the planted wrong case is caught). Claude wrote and ran the oracle queries for me, and the file says so.
 
 ## Reflection
 
